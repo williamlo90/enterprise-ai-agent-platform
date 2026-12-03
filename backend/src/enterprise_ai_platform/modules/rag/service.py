@@ -1,6 +1,7 @@
 """Bounded retrieval/selection with owner-scoped follow-up topics."""
 import asyncio
 import math
+import logging
 import time
 from threading import Event
 from dataclasses import asdict
@@ -10,6 +11,8 @@ from enterprise_ai_platform.modules.models.service import validate_embeddings
 from enterprise_ai_platform.modules.jobs.ports import Lease
 
 from enterprise_ai_platform.modules.conversations.ports import SourceRef
+
+logger=logging.getLogger(__name__)
 
 def sources(hits):return tuple(dict.fromkeys(SourceRef('platform','document_version',v['version_id'],str(v['version_no']),'read',str(v['access_revision']),v['page'],v['chunk_no']) for v in hits))
 
@@ -95,7 +98,8 @@ class RagTurn:
         try:
             vector=await self.provider('embedding',embedding,lambda:embedding.embed([self.question],input_type='search_query'))
             checked=validate_embeddings([list(v) for v in vector.vectors],1)
-        except ModelFailure:
+        except ModelFailure as error:
+            logger.warning('RAG embedding failed: code=%s operation=%s provider=%s',error.code,error.operation,error.provider_code)
             self.ctx=Context('',(),sha('empty'));self.buffer=dict(kind='service_unavailable',text=INTRO[self.language]['service_unavailable'],citations=[]);return
         found=await self.repository.call('search',dict(query=self.question,vector=list(checked[0]),mode=self.mode))
         self.ctx=context(prompt_question,self.language,found['items'],prompt_version=self.prompt_version,previous_question=previous)
@@ -113,6 +117,7 @@ class RagTurn:
             self.buffer=render(parse_proposal(result.text,self.ctx),self.ctx,self.language)
         except (ModelFailure,RagFailure) as error:
             if isinstance(error,RagFailure) and error.status!=503:raise
+            logger.warning('RAG answer failed: code=%s operation=%s provider=%s',getattr(error,'code','evidence_validation'),getattr(error,'operation',None),getattr(error,'provider_code',None))
             self.buffer=dict(kind='service_unavailable',text=INTRO[self.language]['service_unavailable'],citations=[])
 
     async def run(self,graph_factory):

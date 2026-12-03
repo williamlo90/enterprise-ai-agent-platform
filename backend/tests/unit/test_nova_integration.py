@@ -30,6 +30,25 @@ def selected(language='id'):
 
 def proof(tmp_path):return legacy.Proof(tmp_path/'proof.json',{'attempts':[],'checks':[]},prices=probe.PRICES)
 
+@pytest.mark.parametrize('text',[
+    'Berapa batas reimbursement?\n',
+    'Previous: Berapa batas reimbursement\n\nCurrent: terus ada info lain gak\n',
+    '  batas   reimbursement\tSGD\r\n  ',
+    'batas\u00a0\u00a0reimbursement\u2028SGD',
+])
+def test_embedding_canonicalizes_provider_whitespace_without_mutating_input(text):
+    from enterprise_ai_platform.integrations.models.nova import CohereEmbedding
+    canonical=' '.join(text.split());original=[text];client=Mock()
+    client.invoke_model.return_value={'body':io.BytesIO(json.dumps({'texts':[canonical],'embeddings':{'float':[[1.0]+[0.0]*1023]}}).encode())}
+    result=CohereEmbedding(client,Mock()).embed(original,input_type='search_query')
+    assert len(result.vectors)==1 and original==[text]
+    assert json.loads(client.invoke_model.call_args.kwargs['body'])['texts']==[canonical]
+
+def test_embedding_still_rejects_echo_with_different_words():
+    from enterprise_ai_platform.integrations.models.nova import CohereEmbedding
+    client=Mock();client.invoke_model.return_value={'body':io.BytesIO(json.dumps({'texts':['different policy'],'embeddings':{'float':[[1.0]+[0.0]*1023]}}).encode())}
+    with pytest.raises(ModelFailure):CohereEmbedding(client,Mock()).embed(['batas reimbursement'],input_type='search_query')
+
 
 @pytest.mark.parametrize('value',[False,None,'true',1])
 def test_factory_rejects_non_explicit_fictional_scope_before_client(value):
