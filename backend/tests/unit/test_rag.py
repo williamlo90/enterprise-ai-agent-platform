@@ -13,6 +13,14 @@ def test_followup_keeps_current_question_and_bounds_previous_topic():
     assert followup_question('Pertanyaan terbaru','x'*200)=='Pertanyaan terbaru'
     assert followup_question('Pertanyaan terbaru','あ'*140)=='Pertanyaan terbaru'
 
+def test_context_keeps_current_question_distinct_from_previous_topic():
+    import json
+    from enterprise_ai_platform.modules.rag.domain import CANDIDATE_PROMPT_VERSION
+    ctx=context('Kalau ayat 3?','id',[hit()],prompt_version=CANDIDATE_PROMPT_VERSION,previous_question='Policy pasal 1 ayat 2 apa?')
+    data=json.loads(ctx.prompt)
+    assert data['question']=='Kalau ayat 3?' and data['previous_question']=='Policy pasal 1 ayat 2 apa?'
+    assert data['previous_question'] not in data['sources'][0]['text']
+
 def hit(text='Travel claims must be submitted within 7 calendar days after returning.',**values):
     return dict(version_id=str(uuid4()),version_no=1,index_generation=1,access_revision=1,chunk_no=0,page=1,start=0,text=text,text_digest=sha(text),**values)
 

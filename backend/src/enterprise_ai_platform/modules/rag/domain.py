@@ -27,14 +27,15 @@ class Context:
     hits:tuple[dict,...]=field(repr=False)
     digest:str
 
-def context(question,language,hits,*,prompt_version=PROMPT_VERSION):
+def context(question,language,hits,*,prompt_version=PROMPT_VERSION,previous_question=None):
     if prompt_version not in (PROMPT_VERSION,CANDIDATE_PROMPT_VERSION):raise RagFailure(400)
     if language not in INTRO or not isinstance(question,str) or not question.strip() or len(question)>200 or len(question.encode('utf-8'))>400:raise RagFailure(400)
+    if previous_question is not None and (not isinstance(previous_question,str) or len(previous_question)>200 or len(previous_question.encode('utf-8'))>400):raise RagFailure(400)
     if not isinstance(hits,list) or len(hits)>5:raise RagFailure(503)
     chosen=[];seen=set()
     prefix=PROMPT if prompt_version==PROMPT_VERSION else ''
-    limit=1900 if prompt_version==PROMPT_VERSION else 1300
-    def prompt():return prefix+packed(dict(question=question,language=language,sources=[dict(id='S'+str(i+1),text=' '.join(complete_sentences(v))) for i,v in enumerate(chosen)]))
+    limit=1900 if prompt_version==PROMPT_VERSION else 1100
+    def prompt():return prefix+packed(dict(question=question,language=language,**({'previous_question':previous_question} if previous_question else {}),sources=[dict(id='S'+str(i+1),text=' '.join(complete_sentences(v))) for i,v in enumerate(chosen)]))
     for hit in hits:
         text=hit.get('text')
         if not isinstance(text,str) or not 1<=len(text.encode('utf-8'))<=384 or sha(text)!=hit.get('text_digest'):raise RagFailure(503)

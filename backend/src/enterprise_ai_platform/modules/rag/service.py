@@ -82,10 +82,12 @@ class RagTurn:
         row=await self.repository.call('input',{})
         self.language=row['language'];self.question=row['question']
         if row.get('prior_question'):self.question=row['prior_question']+' '+self.question
-        elif row.get('previous_question'):
+        prompt_question=self.question
+        previous=row.get('previous_question') if not row.get('prior_question') else None
+        if previous:
             # Only owner-scoped human turns establish the topic. Current source
             # retrieval and citation verification remain the evidence boundary.
-            self.question=followup_question(self.question,row['previous_question'])
+            self.question=followup_question(self.question,previous)
         if row.get('clarification_rounds',0)>=3:
             self.ctx=Context('',(),sha('empty'));self.buffer=render(dict(kind='insufficient_evidence',citations=[]),self.ctx,self.language);return
         if len(self.question)>200 or len(self.question.encode('utf-8'))>400:
@@ -96,7 +98,7 @@ class RagTurn:
         except ModelFailure:
             self.ctx=Context('',(),sha('empty'));self.buffer=dict(kind='service_unavailable',text=INTRO[self.language]['service_unavailable'],citations=[]);return
         found=await self.repository.call('search',dict(query=self.question,vector=list(checked[0]),mode=self.mode))
-        self.ctx=context(self.question,self.language,found['items'],prompt_version=self.prompt_version)
+        self.ctx=context(prompt_question,self.language,found['items'],prompt_version=self.prompt_version,previous_question=previous)
         await self.repository.call('recheck',dict(items=bindings(self.ctx.hits)))
         self.saver.binding['sources']=[asdict(v) for v in sources(self.ctx.hits)]
         if not self.ctx.hits:self.buffer=render(dict(kind='insufficient_evidence',citations=[]),self.ctx,self.language)
