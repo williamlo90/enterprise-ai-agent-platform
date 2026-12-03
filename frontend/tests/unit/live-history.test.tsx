@@ -1,0 +1,20 @@
+import type {ReactNode} from 'react';
+import {act,cleanup,renderHook} from '@testing-library/react';
+import {afterEach,expect,it,vi} from 'vitest';
+import {ApiCoordinator} from '../../src/app/api-coordinator';
+import {ApiTransport} from '../../src/api/transport';
+import {WorkspaceProvider} from '../../src/features/workspace';
+import {useLiveHistory} from '../../src/features/chat/use-live-history';
+import {fixture,json} from './api-fixtures';
+afterEach(()=>{cleanup();vi.useRealTimers();});
+it('keeps idle history stable and revalidates on focus without blanking its content',async()=>{
+  vi.useFakeTimers();let reads=0;const binding={'X-EAI-Context-Binding':'a'.repeat(64)};
+  const api=new ApiCoordinator(new ApiTransport(async path=>path.endsWith('/me')?json(fixture()):(reads++,json({value:'saved'},200,binding))),{request:async(_n,_o,work)=>work()});
+  const stamp=await api.bootstrap();const decode=(v:unknown)=>v;
+  const wrapper=({children}:{children:ReactNode})=><WorkspaceProvider api={api} stamp={stamp}>{children}</WorkspaceProvider>;
+  const h=renderHook(()=>useLiveHistory('/api/v1/conversations?limit=20',decode),{wrapper});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1);});expect(h.result.current.data).toEqual({value:'saved'});
+  const initial=reads;await act(async()=>{await vi.advanceTimersByTimeAsync(30000);});expect(reads).toBe(initial);expect(h.result.current.loading).toBe(false);
+  act(()=>window.dispatchEvent(new Event('focus')));expect(h.result.current.data).toEqual({value:'saved'});expect(h.result.current.loading).toBe(false);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1);});expect(reads).toBe(initial+1);h.unmount();api.dispose();
+});

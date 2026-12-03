@@ -4,18 +4,18 @@ export type PollState<T>={data?:T;error?:ApiFailure;phase:'loading'|'waiting'|'t
 // One read at a time; no business writes or worker retry. Every start is bounded.
 export function startStatusPoll<T>(read:(signal:AbortSignal)=>Promise<T>,terminal:(data:T)=>boolean,
   emit:(state:PollState<T>)=>void,available:()=>boolean=()=>document.visibilityState!=='hidden' && navigator.onLine) {
-  const controller=new AbortController();let stopped=false;let timer:ReturnType<typeof setTimeout>|undefined;let attempts=0;
+  const controller=new AbortController();let stopped=false;let timer:ReturnType<typeof setTimeout>|undefined;let attempts=0;let retained:T|undefined;
   const stop=() => {stopped=true;clearTimeout(timer);controller.abort();};
   const pause=() => {stop();emit({phase:'paused'});};
   async function tick() {
     if (stopped) return;
     if (!available()) {pause();return;}
-    emit({phase:'loading'});
+    emit({data:retained,phase:'loading'});
     try {
       const data=await read(controller.signal);
       if (stopped) return;
       if (!available()) {pause();return;}
-      attempts++;
+      retained=data;attempts++;
       if (terminal(data)) {emit({data,phase:'terminal'});return;}
       if (attempts>=8) {emit({data,phase:'bounded'});return;}
       emit({data,phase:'waiting'});

@@ -11,11 +11,12 @@ export function useStatusPoll<T>(path:string,decode:Decoder<T>,terminal:(data:T)
   const [clock,setClock]=useState(0);
   useEffect(() => {
     const poll=startStatusPoll((signal) => api.resourceRead({path,decode},stamp,signal),terminal,(state) => setSnapshot({identity,state}));
-    const hidden=() => {if (document.visibilityState==='hidden') poll.pause();};
+    const resume=() => {if (document.visibilityState!=='hidden' && navigator.onLine) setRevision(value=>value+1);};
+    const hidden=() => {if (document.visibilityState==='hidden') poll.pause();else resume();};
     const offline=() => poll.pause();
     const unsubscribe=api.subscribeInvalidation(poll.pause);
-    document.addEventListener('visibilitychange',hidden);window.addEventListener('offline',offline);
-    return () => {poll.stop();unsubscribe();document.removeEventListener('visibilitychange',hidden);window.removeEventListener('offline',offline);};
+    document.addEventListener('visibilitychange',hidden);window.addEventListener('offline',offline);window.addEventListener('focus',resume);window.addEventListener('online',resume);
+    return () => {poll.stop();unsubscribe();document.removeEventListener('visibilitychange',hidden);window.removeEventListener('offline',offline);window.removeEventListener('focus',resume);window.removeEventListener('online',resume);};
   },[api,stamp,path,decode,terminal,identity]);
   const state:PollState<T>=snapshot?.identity===identity?snapshot.state:{phase:'loading'};
   const retryAt=state.retryAt ?? 0;

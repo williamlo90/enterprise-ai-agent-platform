@@ -1,5 +1,5 @@
 import {StrictMode} from 'react';
-import {cleanup,render,screen,waitFor} from '@testing-library/react';
+import {act,cleanup,render,screen,waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {createMemoryRouter} from 'react-router';
 import {afterEach,expect,it} from 'vitest';
@@ -19,7 +19,7 @@ afterEach(()=>{cleanup();disposers.splice(0).forEach(d=>d());localStorage.clear(
 function setup(fetch:FetchPort,path='/chat'){
   const api=new ApiCoordinator(new ApiTransport(fetch),{request:async(_n,_o,work)=>work()});const auth=new AuthController(api);
   const router=createMemoryRouter([{path:'*',element:<AuthScreen auth={auth} api={api}/>}],{initialEntries:[path]});
-  render(<StrictMode><App router={router}/></StrictMode>);disposers.push(()=>{router.dispose();auth.dispose();});return {api,router};
+  render(<StrictMode><App router={router}/></StrictMode>);disposers.push(()=>{router.dispose();auth.dispose();});return {api,router,auth};
 }
 function history(conversation= row){return {conversation,messages:[],next_after:null};}
 it('renders full escaped first-question labels without fetching any conversation history',async()=>{
@@ -83,4 +83,12 @@ it('focuses a linked validation error and dispatches nothing for a blank name',a
 it('shows an error rather than an authorized empty list on service failure',async()=>{
   setup(async path=>path.endsWith('/me')?json(fixture()):json({error:{code:'unavailable',message:'controlled',retryable:true,request_id:wrong}},503));
   await screen.findByRole('heading',{name:'Data belum dapat dimuat'});expect(screen.queryByRole('heading',{name:'Belum ada percakapan'})).toBeNull();
+});
+
+it('keeps the mounted question and typed text through tab suspension and access revalidation',async()=>{
+  const {auth}=setup(async path=>path.endsWith('/me')?json(fixture()):json(history(),200,binding),'/chat/'+id);
+  const user=userEvent.setup();const input=await screen.findByLabelText('Pertanyaan Anda');await user.type(input,'Pertanyaan belum dikirim');
+  await act(async()=>auth.suspend(true));expect(input.isConnected).toBe(true);
+  await act(async()=>auth.resume(()=>true));expect(screen.getByLabelText('Pertanyaan Anda')).toBe(input);
+  expect((input as HTMLTextAreaElement).value).toBe('Pertanyaan belum dikirim');
 });

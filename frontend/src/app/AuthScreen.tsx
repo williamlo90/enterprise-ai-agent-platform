@@ -65,7 +65,7 @@ export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?:
     {ready && canOpen(identity, '/organization') && <Link className="nav-link" to="/organization" aria-current={location.pathname.startsWith('/organization') ? 'page' : undefined}>{locale==='id'?'Organisasi':'Organization'}</Link>}
     <Link className="nav-link" to="/appearance">{c.appearance}</Link></>;
   if (appearance) return <AppearancePage returnLink={<Link to="/">{c.return}</Link>} />;
-  if (ready) return <NavigationBoundary key={state.stamp!.generation}>{(request) => <AppShell labels={labels} navigation={navigation}
+  if (ready) return <><div hidden={state.suspended} inert={state.checking || undefined} aria-busy={state.checking || undefined}><NavigationBoundary key={state.stamp!.generation}>{(request) => <AppShell labels={labels} navigation={navigation}
     renderHomeLink={(children) => <Link className="brand" to="/" aria-label="Enterprise AI Agent Platform">{children}</Link>} actions={<>
     <Button onClick={() => request(() => { void navigate('/tenants'); })}>{c.change}</Button>
     <Button onClick={() => request(() => { void auth.change({ kind: 'logout' }); })}>{c.signOut}</Button>
@@ -85,7 +85,7 @@ export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?:
         <StatusMessage kind="empty" title={c.feature}><p>{c.featureHint}</p></StatusMessage>
       </ReadingLayout>)}
     <p className="session-note">{c.signOutNote}</p>
-  </AppShell>}</NavigationBoundary>;
+  </AppShell>}</NavigationBoundary></div>{state.suspended&&<StatusMessage kind="loading" title={c.loading}/>}</>;
   let content: ReactNode;
   if (state.kind === 'signed_out') content = <section className="auth-panel"><h1>{c.welcome}</h1><p>{c.intro}</p>
     <a className="button button--primary" href="/api/v1/auth/login?return_to=home" referrerPolicy="no-referrer">{c.signIn}</a></section>;

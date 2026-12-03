@@ -5,7 +5,7 @@ import type { ApiCoordinator, ContextStamp, SessionChange } from './api-coordina
 
 export type AuthState = Readonly<{
   kind: 'booting' | 'signed_out' | 'unavailable' | 'invalid' | 'no_membership' | 'needs_tenant' | 'ready' | 'pending';
-  identity?: IdentityView; stamp?: ContextStamp; error?: FailureKind; unknown?: boolean;
+  identity?: IdentityView; stamp?: ContextStamp; error?: FailureKind; unknown?: boolean; checking?: boolean; suspended?: boolean;
 }>;
 export function landing(identity: IdentityView): '/chat' | '/knowledge' | '/organization' | '/access' | '/approvals' | '/admin' | '/operator' {
   const roles = identity.memberships.find((m) => m.membership_id === identity.active_membership_id)?.roles ?? [];
@@ -54,12 +54,17 @@ export class AuthController {
   subscribe = (listener: () => void): (() => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
   #set(state: AuthState): void { if (!this.#disposed) { this.#state = Object.freeze(state); this.#listeners.forEach((f) => f()); } }
   #announce(): void { if (!this.#disposed) { try { this.#broadcast?.(); } catch { /* Signals are hints; fresh server checks remain authoritative. */ } } }
-  refresh = (): Promise<void> => {
+  suspend = (masked = false): void => {
+    if (this.#state.kind === 'ready') this.#set({ ...this.#state, checking: true, suspended: masked || this.#state.suspended });
+  };
+  refresh = (retainReady = false): Promise<void> => {
     if (this.#disposed || this.#changing) return Promise.resolve();
     if (this.#load) return this.#load;
-    this.#set({ kind: 'booting' });
+    const previous = retainReady && this.#state.kind === 'ready' ? this.#state : undefined;
+    if (!previous) this.#set({ kind: 'booting' });
     const work = this.#api.bootstrap().then((stamp) => {
       const identity = this.#api.identityView(stamp);
+      if (previous?.stamp && previous.stamp.generation === stamp.generation && previous.stamp.fingerprint === stamp.fingerprint) stamp = previous.stamp;
       this.#set({ kind: identity.memberships.length === 0 ? 'no_membership' : !identity.active_membership_id ? 'needs_tenant' : 'ready', identity, stamp });
     }).catch((error: unknown) => {
       const kind = error instanceof ApiFailure ? error.kind : 'unavailable';
@@ -77,7 +82,9 @@ export class AuthController {
         observed = this.#resumeVersion;
         if (this.#load) await this.#load;
         if (!visible() || this.#changing || this.#state.unknown || this.#disposed) return;
-        if (this.#state.kind === 'invalid' || this.#state.kind === 'booting') await this.refresh();
+        if (this.#state.kind === 'ready') { this.suspend(); await this.refresh(true); }
+        else if (this.#state.kind === 'invalid' || this.#state.kind === 'booting') await this.refresh();
+        if (this.#state.kind === 'ready') return;
       } while (observed !== this.#resumeVersion);
     })().finally(() => { if (this.#resume === work) this.#resume = undefined; });
     this.#resume = work; return work;

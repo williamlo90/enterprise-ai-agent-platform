@@ -23,3 +23,9 @@ it('clears on hidden/offline and discards an outstanding response after pause or
   poll.pause();release(123);await Promise.resolve();expect(signal?.aborted).toBe(true);expect(states.at(-1)).toEqual({phase:'paused'});
   const hidden=vi.fn(async () => 1);startStatusPoll(hidden,() => false,(state) => states.push(state),() => false);expect(hidden).not.toHaveBeenCalled();expect(states.at(-1)).toEqual({phase:'paused'});
 });
+
+it('retains the last status while the next observation is in flight',async()=>{
+  vi.useFakeTimers();const states:PollState<string>[]=[];let count=0;
+  const poll=startStatusPoll(async()=>{if(++count===1)return 'running';return new Promise<string>(()=>{});},()=>false,s=>states.push(s),()=>true);
+  await vi.advanceTimersByTimeAsync(2000);expect(states.at(-1)).toEqual({phase:'loading',data:'running'});poll.stop();
+});

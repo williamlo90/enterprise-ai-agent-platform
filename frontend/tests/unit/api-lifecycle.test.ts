@@ -4,15 +4,16 @@ import type { ChannelPort } from '../../src/app/api-lifecycle';
 import { ApiCoordinator } from '../../src/app/api-coordinator';
 import { ApiTransport } from '../../src/api/transport';
 
-it('masks context on lifecycle events, clears transient intents, and removes its listeners on disposal', () => {
+it('retains context for routine lifecycle events and invalidates on explicit context change', () => {
   const api = new ApiCoordinator(new ApiTransport());
   const clear = vi.fn(); api.subscribeInvalidation(clear);
   const lifecycle = attachApiLifecycle(api);
   for (const name of ['focus','pageshow','offline','online']) window.dispatchEvent(new Event(name));
-  expect(clear).toHaveBeenCalledTimes(4);
+  expect(clear).not.toHaveBeenCalled();
+  lifecycle.signal('context_changed');expect(clear).toHaveBeenCalledTimes(1);
   lifecycle.dispose();
   window.dispatchEvent(new Event('focus'));
-  expect(clear).toHaveBeenCalledTimes(5); // final explicit dispose invalidation only
+  expect(clear).toHaveBeenCalledTimes(2); // context change plus final disposal
 });
 
 it('broadcasts only fixed metadata and ignores payload-bearing/unrecognized messages', () => {

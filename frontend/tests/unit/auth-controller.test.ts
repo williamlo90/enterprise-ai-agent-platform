@@ -89,3 +89,17 @@ it('does not grant employee or knowledge access to admin/approver and uses curre
 });
 
 it('limits approval, policy and operator navigation to exact active scopes',async()=>{for(const [role,scope_kind,scope_ref,allowed,denied] of [['approver','process','reimbursement','/approvals','/admin'],['process_owner','process','reimbursement','/admin/policies/new','/admin/config'],['operator_scoped','operations','job_metadata','/operator/jobs','/operator/tenants'],['operator_scoped','operations','provisioning','/operator/tenants','/admin/config']] as const){const data=fixture();data.memberships[0].roles=[{role,scope_kind,scope_ref}];const {auth}=setup(async()=>json(data));await auth.refresh();const view=auth.getSnapshot().identity!;expect(canOpen(view,allowed)).toBe(true);expect(canOpen(view,denied)).toBe(false);auth.dispose();}});
+
+it('revalidates a resumed session without replacing its stamp or clearing pending intent', async () => {
+  const {api,auth}=setup(async()=>json(fixture()));await auth.refresh();const before=auth.getSnapshot();
+  const intent=api.intents.prepare('POST /test',api.generation,{method:'POST',path:'/test',body:{text:'kept'}});
+  const dispatching=api.intents.transition(intent,'dispatching',api.generation);api.intents.transition(dispatching,'unknown',api.generation);
+  auth.suspend(true);expect(auth.getSnapshot()).toMatchObject({kind:'ready',checking:true,suspended:true});
+  await auth.resume(()=>true);expect(auth.getSnapshot().stamp).toBe(before.stamp);
+  expect(auth.getSnapshot().checking).toBeUndefined();expect(api.intents.pending('POST /test',api.generation)?.key).toBe(intent.key);auth.dispose();
+});
+it('removes suspended content when identity changes while the tab is away',async()=>{
+  let current=fixture();const {auth}=setup(async()=>json(current));await auth.refresh();auth.suspend(true);
+  current={...current,access_revision:2,memberships:current.memberships.map(m=>({...m,access_revision:2}))};
+  await auth.resume(()=>true);expect(auth.getSnapshot().identity).toBeUndefined();expect(auth.getSnapshot().kind).not.toBe('ready');auth.dispose();
+});

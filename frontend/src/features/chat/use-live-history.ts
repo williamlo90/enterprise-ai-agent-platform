@@ -21,13 +21,13 @@ export function useLiveHistory<T>(path:string,decode:Decoder<T>) {
       clearTimeout(timer);
       if(busy){again=true;if(mask){retained=undefined;emit({loading:true,masked:true});controller?.abort();}return;}
       busy=true;again=false;cycle++;const current=new AbortController();controller=current;
-      if(mask)retained=undefined;emit({data:retained,loading:true,masked:!retained});
+      if(mask)retained=undefined;emit({data:retained,loading:!retained,masked:!retained});
       slow=setTimeout(()=>{retained=undefined;emit({loading:true,masked:true});},2000);
       try{
         const data=await api.resourceRead({path,decode},stamp,current.signal);
         if(!alive||current.signal.aborted||!available())return;
         retained=data;retryAt=0;emit({data,loading:false,masked:false});
-        timer=setTimeout(()=>{void read(false);},10000);
+        // Runs own their bounded status polling. Idle history is not reloaded on a timer.
       }catch(error){
         if(!alive||current.signal.aborted)return;
         const failure=error instanceof ApiFailure?error:new ApiFailure('unavailable');retained=undefined;
@@ -38,9 +38,13 @@ export function useLiveHistory<T>(path:string,decode:Decoder<T>) {
       }
     }
     const refresh=()=>{void read();};
+    const resume=()=>{if(!busy)void read(false);};
+    const visibility=()=>{if(available())resume();else pause();};
+    window.addEventListener('focus',resume);window.addEventListener('online',resume);
+    document.addEventListener('visibilitychange',visibility);
     refreshRef.current=refresh;
     const unsubscribe=api.subscribeInvalidation(pause);void read();
-    return()=>{alive=false;clearTimeout(timer);clearTimeout(slow);controller?.abort();unsubscribe();};
+    return()=>{alive=false;clearTimeout(timer);clearTimeout(slow);controller?.abort();unsubscribe();window.removeEventListener('focus',resume);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',visibility);};
   },[api,stamp,path,decode,scope]);
   const current=state?.scope===scope?state:undefined;const retryAt=current?.retryAt??0;
   useEffect(()=>{if(retryAt){const timer=setTimeout(()=>setClock(Date.now()),Math.max(0,retryAt-Date.now()));return()=>clearTimeout(timer);}},[retryAt]);
