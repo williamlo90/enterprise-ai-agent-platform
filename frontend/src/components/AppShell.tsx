@@ -6,7 +6,7 @@ import { Modal } from './Modal';
 interface AppShellProps {
   variant?: 'workspace' | 'access';
   labels: { skip: string; navigation: string; menu: string; closeMenu: string; publicScope: string; publicView: string };
-  navigation: ReactNode; children: ReactNode; actions?: ReactNode; renderHomeLink?: (children: ReactNode) => ReactNode;
+  navigation: ReactNode; children: ReactNode; actions?: ReactNode; renderHomeLink?: (children: ReactNode, sidebar?: boolean) => ReactNode;
 }
 export function AppShell({ labels, navigation, children, actions, renderHomeLink, variant = 'workspace' }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -22,13 +22,13 @@ export function AppShell({ labels, navigation, children, actions, renderHomeLink
       {variant!=='access'&&<Button className="mobile-menu-button" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>{labels.menu}</Button>}
     </header>
     {variant!=='access'&&<aside className="sidebar">
-      <p className="scope-label">{labels.publicScope}</p>
+      <div className="sidebar-brand">{renderHomeLink ? renderHomeLink(brandContent,true) : <a className="brand" href="/">{brandContent}</a>}</div><p className="scope-label">{labels.publicScope}</p>
       <nav aria-label={labels.navigation}>{navigation}</nav>
       <p className="sidebar-footnote">Enterprise AI Agent Platform</p>
     </aside>}
     <main id="main-content" tabIndex={-1} className="main-content">{children}</main>
     <Modal open={menuOpen} title={labels.navigation} closeLabel={labels.closeMenu} onClose={closeMenu}>
-      <nav aria-label={labels.navigation} onClick={(event) => { if ((event.target as HTMLElement).closest('a')) closeMenu(); }}>{navigation}</nav>
+      <p className="modal-workspace">{labels.publicScope}</p><nav aria-label={labels.navigation} onClick={(event) => { if ((event.target as HTMLElement).closest('a')) closeMenu(); }}>{navigation}</nav>{actions&&<div className="mobile-session-controls">{actions}</div>}
     </Modal>
   </div>;
 }

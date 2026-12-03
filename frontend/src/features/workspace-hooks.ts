@@ -5,25 +5,16 @@ import { ApiFailure } from '../api/failure';
 import type { Decoder } from '../api/transport';
 import type { JsonWrite } from '../api/write-policy';
 import { useUnsavedInput } from '../app/unsaved-context';
+import {useScopedRead} from './use-scoped-read';
 import { usePreferences } from '../app/preference-context';
 
 export function useWorkspace():Workspace {const value=useContext(WorkspaceContext);if (!value) throw new Error('Workspace is unavailable.');return value;}
 export function useCopy() {const {locale}=usePreferences();return (id:string,en:string) => locale==='id'?id:en;}
 
 export function useResource<T>(path:string,decode:Decoder<T>) {
-  const {api,stamp}=useWorkspace();const [revision,setRevision]=useState(0);
-  const identity=`${stamp.generation}:${stamp.binding}:${path}:${revision}`;
-  const [state,setState]=useState<{identity:string;data?:T;error?:ApiFailure}>({identity:''});
-  useEffect(() => {
-    const controller=new AbortController();let current=true;
-    void api.resourceRead({path,decode},stamp,controller.signal).then((data) => {
-      if (current) setState({identity,data});
-    }).catch((error:unknown) => {if (current) setState({identity,error:error instanceof ApiFailure?error:new ApiFailure('unavailable')});});
-    return () => {current=false;controller.abort();};
-  },[api,stamp,path,decode,identity]);
-  const current=state.identity===identity?state:undefined;
-  const refresh=useCallback(() => setRevision((value) => value+1),[]);
-  return {data:current?.data,error:current?.error,loading:!current,refresh};
+  const [revision,setRevision]=useState(0);const result=useScopedRead(path,decode,revision);
+  const refresh=useCallback(()=>setRevision(value=>value+1),[]);
+  return {...result,refresh};
 }
 
 // A resource owns one unresolved intent. Leaving/re-entering the view never

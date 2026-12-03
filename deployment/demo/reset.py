@@ -106,6 +106,14 @@ def main():
     for deployment in ('platform','reference','worker','web'):
         command('kubectl','--kubeconfig',kube,'-n','enterprise-ai','rollout','status','deployment/'+deployment,'--timeout=120s')
     command(sys.executable,'deployment/demo/seed.py')
+    target=next(x['PhysicalResourceId'] for x in resources if x['LogicalResourceId']=='WebTargets')
+    load_balancer=aws.client('elbv2')
+    print('Waiting for web access to become ready',flush=True)
+    for _ in range(48):
+        targets=load_balancer.describe_target_health(TargetGroupArn=target)['TargetHealthDescriptions']
+        if targets and all(x['TargetHealth']['State']=='healthy' for x in targets):break
+        time.sleep(5)
+    else:raise RuntimeError('Demo web health check did not become ready')
     verify_clean()
     print('Demo reset complete. The URL, accounts, trip and starting scenario are unchanged. Sign in again.',flush=True)
 

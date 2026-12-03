@@ -11,6 +11,7 @@ import { messages } from '../locales/messages';
 import { PreferenceProvider } from './PreferenceProvider';
 import { usePreferences } from './preference-context';
 import '../styles/app.css';
+import '../styles/workspace.css';
 
 export function AppearancePage({ returnLink }: { returnLink?: ReactNode }) {
   const { locale, theme, setLocale, setTheme, remembered } = usePreferences();

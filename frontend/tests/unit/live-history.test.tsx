@@ -14,7 +14,7 @@ it('keeps idle history stable and revalidates on focus without blanking its cont
   const wrapper=({children}:{children:ReactNode})=><WorkspaceProvider api={api} stamp={stamp}>{children}</WorkspaceProvider>;
   const h=renderHook(()=>useLiveHistory('/api/v1/conversations?limit=20',decode),{wrapper});
   await act(async()=>{await vi.advanceTimersByTimeAsync(1);});expect(h.result.current.data).toEqual({value:'saved'});
-  const initial=reads;await act(async()=>{await vi.advanceTimersByTimeAsync(30000);});expect(reads).toBe(initial);expect(h.result.current.loading).toBe(false);
+  const initial=reads,cycle=h.result.current.cycle;await act(async()=>{await vi.advanceTimersByTimeAsync(30000);});expect(reads).toBe(initial);expect(h.result.current.loading).toBe(false);
   act(()=>window.dispatchEvent(new Event('focus')));expect(h.result.current.data).toEqual({value:'saved'});expect(h.result.current.loading).toBe(false);
-  await act(async()=>{await vi.advanceTimersByTimeAsync(1);});expect(reads).toBe(initial+1);h.unmount();api.dispose();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1);});expect(reads).toBe(initial+1);expect(h.result.current.cycle).toBe(cycle);h.unmount();api.dispose();
 });

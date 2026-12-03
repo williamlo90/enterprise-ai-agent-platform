@@ -16,7 +16,7 @@ export function ResourceState({loading,error,retry,retryBlocked=false}:{loading:
   if (!error) return null;
   return <StatusMessage kind="error" title={error.kind==='not_found'?c('Tidak tersedia','Unavailable'):c('Data belum dapat dimuat','Data could not be loaded')}>
     <p>{error.kind==='not_found'?c('Data tidak tersedia atau akses Anda telah berubah.','The resource is unavailable or your access has changed.'):c('Periksa kembali untuk mengambil data terbaru.','Check again to retrieve current data.')}</p>
-    {error.requestId&&<p>{c('ID permintaan: ','Request ID: ')}{error.requestId}</p>}
+    {error.requestId&&<details className="support-details"><summary>{c('Detail bantuan','Support details')}</summary><p>{c('ID permintaan: ','Request ID: ')}{error.requestId}</p></details>}
     <Button disabled={retryBlocked} onClick={retry}>{c('Periksa kembali','Check again')}</Button>
   </StatusMessage>;
 }

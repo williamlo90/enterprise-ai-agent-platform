@@ -90,6 +90,7 @@ export class AuthController {
     this.#resume = work; return work;
   };
   async change(change: SessionChange): Promise<void> {
+    if (this.#load) await this.#load;
     const stamp = this.#state.stamp;
     if (!stamp || this.#changing || this.#load || this.#disposed) return;
     this.#changing = true; this.#set({ kind: 'pending' });

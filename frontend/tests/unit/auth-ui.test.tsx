@@ -99,3 +99,9 @@ it('keeps appearance public and supports English auth labels with enum-only pref
   await screen.findByRole('link', { name: 'Sign in with your company account' });
   expect(Object.keys(localStorage).sort()).toEqual(['eai.ui.locale', 'eai.ui.theme']);
 });
+
+it('opens the only company once after login without asking for a redundant company selection',async()=>{
+  const base=fixture();base.memberships=base.memberships.slice(0,1);let selected=false,posts=0;
+  const {router}=setup(async(path,init)=>{if(path.endsWith('/session/tenant')){posts++;selected=true;expect(JSON.parse(String(init.body))).toEqual({membership_id:base.memberships[0].membership_id});}return json(selected?{...base,context_binding:'b'.repeat(64)}:{...base,active_tenant_id:null,active_membership_id:null,access_revision:null});},'/');
+  await screen.findByRole('link',{name:'Percakapan'});await waitFor(()=>expect(router.state.location.pathname).toBe('/chat'));expect(posts).toBe(1);expect(screen.queryByRole('heading',{name:'Pilih perusahaan'})).toBeNull();
+});

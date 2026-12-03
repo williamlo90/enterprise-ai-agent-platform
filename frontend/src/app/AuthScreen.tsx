@@ -8,6 +8,7 @@ import { NavigationBoundary } from './unsaved-input';
 import { usePreferences } from './preference-context';
 import { authMessages } from '../locales/auth';
 import { messages } from '../locales/messages';
+import {NavItem} from '../components/NavItem';
 import { AppShell } from '../components/AppShell';
 import { Button } from '../components/Button';
 import { SelectField } from '../components/Fields';
@@ -49,24 +50,25 @@ export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?:
   useEffect(() => {
     if (state.kind === 'ready' && state.identity && location.pathname === '/') void navigate(landing(state.identity), { replace: true });
   }, [state, location.pathname, navigate]);
+  useEffect(()=>{if(state.kind==='needs_tenant'&&state.identity?.memberships.length===1){void auth.change({kind:'switch',membershipId:state.identity.memberships[0].membership_id}).then(()=>{const next=auth.getSnapshot();if(next.kind==='ready'&&next.identity&&(!canOpen(next.identity,location.pathname)||location.pathname==='/'))void navigate(landing(next.identity),{replace:true});});}},[auth,state.kind,state.identity,location.pathname,navigate]);
   const appearance = location.pathname === '/appearance';
   const identity = state.identity;
   const current = identity?.memberships.find((m) => m.membership_id === identity.active_membership_id);
   const labels = { ...base, publicScope: current?.tenant_name ?? c.access, publicView: current?.tenant_name ?? c.access };
   const ready = state.kind === 'ready' && !!identity;
-  const navigation = <>{ready && canOpen(identity, '/chat') && <Link className="nav-link" to="/chat" aria-current={location.pathname.startsWith('/chat') ? 'page' : undefined}>{c.chat}</Link>}
-    {ready && canOpen(identity,'/reimbursements') && <Link className="nav-link" to="/reimbursements" aria-current={location.pathname.startsWith('/reimbursements')?'page':undefined}>{locale==='id'?'Penggantian biaya':'Reimbursements'}</Link>}
-    {ready&&canOpen(identity,'/tasks')&&<Link className="nav-link" to="/tasks">{locale==='id'?'Perlu Tindakan':'Action required'}</Link>}
-    {ready&&canOpen(identity,'/approvals')&&<Link className="nav-link" to="/approvals">{locale==='id'?'Persetujuan':'Approvals'}</Link>}
-    {ready&&canOpen(identity,'/admin')&&<Link className="nav-link" to="/admin">{locale==='id'?'Administrasi':'Administration'}</Link>}
-    {ready&&canOpen(identity,'/operator')&&<Link className="nav-link" to="/operator">{locale==='id'?'Operasional':'Operations'}</Link>}
-    {ready && canOpen(identity, '/search') && <Link className="nav-link" to="/search" aria-current={location.pathname==='/search'?'page':undefined}>{locale==='id'?'Cari sumber':'Find sources'}</Link>}
-    {ready && canOpen(identity, '/knowledge') && <Link className="nav-link" to="/knowledge" aria-current={location.pathname.startsWith('/knowledge') ? 'page' : undefined}>{c.knowledge}</Link>}
-    {ready && canOpen(identity, '/organization') && <Link className="nav-link" to="/organization" aria-current={location.pathname.startsWith('/organization') ? 'page' : undefined}>{locale==='id'?'Organisasi':'Organization'}</Link>}
-    <Link className="nav-link" to="/appearance">{c.appearance}</Link></>;
+  const navigation = <>{ready && canOpen(identity, '/chat') && <NavItem to="/chat" aria-current={location.pathname.startsWith('/chat') ? 'page' : undefined}>{c.chat}</NavItem>}
+    {ready && canOpen(identity,'/reimbursements') && <NavItem to="/reimbursements" aria-current={location.pathname.startsWith('/reimbursements')?'page':undefined}>{locale==='id'?'Penggantian biaya':'Reimbursements'}</NavItem>}
+    {ready&&canOpen(identity,'/tasks')&&<NavItem to="/tasks">{locale==='id'?'Perlu Tindakan':'Action required'}</NavItem>}
+    {ready&&canOpen(identity,'/approvals')&&<NavItem to="/approvals">{locale==='id'?'Persetujuan':'Approvals'}</NavItem>}
+    {ready&&canOpen(identity,'/admin')&&<NavItem to="/admin">{locale==='id'?'Administrasi':'Administration'}</NavItem>}
+    {ready&&canOpen(identity,'/operator')&&<NavItem to="/operator">{locale==='id'?'Operasional':'Operations'}</NavItem>}
+    {ready && canOpen(identity, '/search') && <NavItem to="/search" aria-current={location.pathname==='/search'?'page':undefined}>{locale==='id'?'Cari sumber':'Find sources'}</NavItem>}
+    {ready && canOpen(identity, '/knowledge') && <NavItem to="/knowledge" aria-current={location.pathname.startsWith('/knowledge') ? 'page' : undefined}>{c.knowledge}</NavItem>}
+    {ready && canOpen(identity, '/organization') && <NavItem to="/organization" aria-current={location.pathname.startsWith('/organization') ? 'page' : undefined}>{locale==='id'?'Organisasi':'Organization'}</NavItem>}
+    <NavItem to="/appearance">{c.appearance}</NavItem></>;
   if (appearance) return <AppearancePage returnLink={<Link to="/">{c.return}</Link>} />;
   if (ready) return <><div hidden={state.suspended} inert={state.checking || undefined} aria-busy={state.checking || undefined}><NavigationBoundary key={state.stamp!.generation}>{(request) => <AppShell variant={location.pathname==='/tenants'?'access':'workspace'} labels={labels} navigation={navigation}
-    renderHomeLink={(children) => <Link className="brand" to="/" aria-label="Enterprise AI Agent Platform">{children}</Link>} actions={<>
+    renderHomeLink={(children,sidebar) => <Link className="brand" to="/" aria-label={sidebar?(locale==='id'?'Beranda ruang kerja':'Workspace home'):'Enterprise AI Agent Platform'}>{children}</Link>} actions={<>
     <Button onClick={() => request(() => { void navigate('/tenants'); })}>{c.change}</Button>
     <Button onClick={() => request(() => { void auth.change({ kind: 'logout' }); })}>{c.signOut}</Button>
   </>}>

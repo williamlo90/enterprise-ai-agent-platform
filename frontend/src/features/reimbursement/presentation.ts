@@ -1,0 +1,2 @@
+export function displayDate(value:string,english=false){return new Intl.DateTimeFormat(english?'en-GB':'id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(value.slice(0,10)+'T00:00:00Z'));}
+export function categoryName(value:string,english=false){const labels:Record<string,[string,string]>={travel:['Perjalanan dinas','Business travel'],transport:['Transportasi','Transport'],transportation:['Transportasi','Transport'],meals:['Konsumsi','Meals'],accommodation:['Akomodasi','Accommodation']};return labels[value]?.[english?1:0]??value;}

@@ -46,11 +46,11 @@ function CreateConversation() {
   useEffect(()=>{if(created)void navigate('/chat/'+created);},[created,navigate]);
   async function create(reconcile=false){const row=await write.execute(reconcile?undefined:{language});if(row){setChoice(undefined);setCreated(row.id);}}
   return <section className="conversation-create" aria-label={c('Percakapan baru','New conversation')}>
-    <form className="conversation-create-controls" onSubmit={e=>{e.preventDefault();void create();}}>
+    <div className="new-conversation-copy"><h2>{c('Jawaban yang bisa ditelusuri','Answers you can trace')}</h2><p>{c('Tanyakan kebijakan perusahaan. Buka sumbernya untuk memeriksa jawaban.','Ask about company policy, then review the source behind the answer.')}</p></div><form className="conversation-create-controls" onSubmit={e=>{e.preventDefault();void create();}}>
       <SelectField label={c('Bahasa percakapan baru','New conversation language')} value={language} disabled={write.busy||!!write.intent}
         onChange={e=>setChoice(e.target.value as Language)} options={[{value:'id',label:'Indonesia'},{value:'en',label:'English'}]}/>
       <Button type="submit" variant="primary" disabled={write.busy||!!write.intent}>{c('Buat percakapan','Create conversation')}</Button>
-    </form><p className="field-hint">{c('Bahasa dipilih sebelum percakapan dibuat dan tetap sama meskipun bahasa tampilan berubah.','Choose the language before creating a conversation. Changing the interface language will not change it.')}</p>
+    </form><p className="field-hint">{c('Pilih bahasa untuk percakapan ini.','Choose a language for this conversation.')}</p>
     <WriteState error={write.error} unknown={write.unknown} busy={write.busy} reconcile={()=>{void create(true);}}/>
   </section>;
 }
@@ -58,13 +58,12 @@ function CreateConversation() {
 export function ConversationList() {
   const c=useCopy();const [cursors,setCursors]=useState<string[]>([]);const cursor=cursors.at(-1);
   const result=useResource('/api/v1/conversations?limit=20'+(cursor?'&after='+cursor:''),decodeConversations);
-  return <><div className="page-heading"><h1>{c('Percakapan','Conversations')}</h1><p>{c('Percakapan Anda dalam perusahaan yang sedang aktif.','Your conversations in the current company.')}</p></div>
+  return <div className="conversation-home"><div className="page-heading"><h1>{c('Percakapan','Conversations')}</h1><p>{c('Apa yang ingin Anda ketahui tentang kebijakan perusahaan?','What would you like to know about company policy?')}</p></div>
     <CreateConversation/>
-    <ResourceState {...result} retry={result.refresh}/>
-    {result.data&&<>{result.data.items.length===0?<StatusMessage kind="empty" title={c('Belum ada percakapan','No conversations yet')}><p>{c('Pilih bahasa, lalu buat percakapan pertama Anda.','Choose a language and create your first conversation.')}</p></StatusMessage>:
+    <section className="conversation-history"><div className="section-heading"><h2>{c('Riwayat percakapan','Conversation history')}</h2><Button variant="quiet" onClick={result.refresh}>{c('Muat ulang percakapan','Reload conversations')}</Button></div><ResourceState {...result} retry={result.refresh}/>
+    {result.data&&<>{result.data.items.length===0?<StatusMessage kind="empty" title={c('Belum ada percakapan','No conversations yet')}><p>{c('Percakapan Anda akan tersimpan di sini.','Your conversations will appear here.')}</p></StatusMessage>:
       <ul className="conversation-list">{result.data.items.map(row=><li key={row.id}><h2><Link className="conversation-label" to={'/chat/'+row.id}>{row.label??c('Percakapan baru','New conversation')}</Link></h2><p className="field-hint">{c('Bahasa percakapan: ','Conversation language: ')}{languageName(row.language)}</p></li>)}</ul>}
-      <nav className="workspace-actions" aria-label={c('Halaman percakapan','Conversation pages')}><Button disabled={!cursors.length} onClick={()=>setCursors(cursors.slice(0,-1))}>{c('Sebelumnya','Previous')}</Button><Button disabled={!result.data.next_after} onClick={()=>{if(result.data?.next_after)setCursors([...cursors,result.data.next_after]);}}>{c('Berikutnya','Next')}</Button><Button onClick={result.refresh}>{c('Muat ulang percakapan','Reload conversations')}</Button></nav></>}
-  </>;
+      {(cursors.length>0||!!result.data.next_after)&&<nav className="workspace-actions" aria-label={c('Halaman percakapan','Conversation pages')}><Button disabled={!cursors.length} onClick={()=>setCursors(cursors.slice(0,-1))}>{c('Sebelumnya','Previous')}</Button><Button disabled={!result.data.next_after} onClick={()=>{if(result.data?.next_after)setCursors([...cursors,result.data.next_after]);}}>{c('Berikutnya','Next')}</Button></nav>}</>}</section></div>;
 }
 
 function RenameConversation({conversation,refresh}:{conversation:Conversation;refresh:()=>void}) {
@@ -97,7 +96,7 @@ function ConversationDetail({id}:{id:string}) {
   const path='/api/v1/conversations/'+id+'/messages?after='+after+'&limit=20';
   const result=useLiveHistory(path,decode);const [tracked,setTracked]=useState<string>();const [outcome,setOutcome]=useState<Run>();const [resolving,setResolving]=useState(false);const [missing,setMissing]=useState(false);
   const [validated,setValidated]=useState<{identity:string;data:ChatHistory}>();
-  const history=validated?.identity===result.identity?validated.data:result.data;
+  const history=result.data===undefined?undefined:validated?.identity===result.identity?validated.data:result.data;
   const assistedRuns=useRef(new Set<string>());const [assistedRevision,setAssistedRevision]=useState(0);const entryStarted=useRef(false);const [entryError,setEntryError]=useState<ApiFailure>();const [entryUntil,setEntryUntil]=useState(0);
   useEffect(()=>{if(entryUntil){const timer=setTimeout(()=>setEntryUntil(0),Math.max(0,entryUntil-Date.now()));return()=>clearTimeout(timer);}},[entryUntil]);
   const [returnChecking,setReturnChecking]=useState(false);const [returnFailed,setReturnFailed]=useState(false);
@@ -155,7 +154,7 @@ function ConversationDetail({id}:{id:string}) {
       {(history.conversation.active_run_id??(!outcome?tracked:undefined))&&<RunMonitor id={(history.conversation.active_run_id??tracked)!} conversation={id} onTerminal={run=>{void terminal(run,false,clear);}}/>}
       {resolving&&<StatusMessage kind="loading" title={c('Memuat hasil terbaru','Loading latest result')}/>}
       {missing&&<StatusMessage kind="error" title={c('Hasil terbaru belum dapat dimuat','Latest result could not be loaded')}><p>{c('Proses telah selesai, tetapi hasilnya belum terverifikasi. Tidak ada pertanyaan baru yang dikirim.','Processing has finished, but its result has not been verified. No new question was sent.')}</p><Button onClick={()=>{if(outcome)void terminal(outcome,true);}}>{c('Periksa hasil terbaru','Check latest result')}</Button></StatusMessage>}
-      <section aria-label={c('Pesan tersimpan','Saved messages')}>{!missing&&!resolving&&!returnFailed&&!entryError&&<div hidden={returnChecking}>{history.messages.length===0?<div className="chat-welcome"><h2>{c('Tanyakan kebijakan perusahaan','Ask about company policy')}</h2><p>{c('Mulai dengan satu pertanyaan. Jawaban disertai sumber yang bisa Anda periksa.','Start with a question. Answers include sources you can review.')}</p></div>:<ChatMessages messages={history.messages} refresh={()=>{clear();result.refresh();}} open={(ref,trigger)=>{const message=history!.messages.find(m=>m.citations.some(item=>item===ref));if(message)setAnchor({message:message.id,reference:ref});open(ref,trigger);}}/>}</div>}
+      <section aria-label={c('Pesan tersimpan','Saved messages')}>{!missing&&!resolving&&!returnFailed&&!entryError&&<div hidden={returnChecking||result.masked}>{history.messages.length===0?<div className="chat-welcome"><h2>{c('Tanyakan kebijakan perusahaan','Ask about company policy')}</h2><p>{c('Mulai dengan satu pertanyaan. Jawaban disertai sumber yang bisa Anda periksa.','Start with a question. Answers include sources you can review.')}</p></div>:<ChatMessages messages={history.messages} refresh={()=>{clear();result.refresh();}} open={(ref,trigger)=>{const message=history!.messages.find(m=>m.citations.some(item=>item===ref));if(message)setAnchor({message:message.id,reference:ref});open(ref,trigger);}}/>}</div>}
         {(cursors.length>0||history.next_after!==null)&&<nav className="workspace-actions" aria-label={c('Halaman pesan','Message pages')}><Button disabled={!cursors.length} onClick={()=>{pendingRead.current?.abort();setResolving(false);setEntryError(undefined);setEntryUntil(0);clear();setCursors(cursors.slice(0,-1));}}>{c('Pesan sebelumnya','Previous messages')}</Button><Button disabled={!history.next_after} onClick={()=>{if(history?.next_after){pendingRead.current?.abort();setResolving(false);setEntryError(undefined);setEntryUntil(0);clear();setCursors([...cursors,history.next_after]);}}}>{c('Pesan berikutnya','Next messages')}</Button></nav>}
       </section>
     </>}

@@ -33,7 +33,7 @@ export function RunMonitor({id,conversation,onTerminal}:{id:string;conversation:
   return <section className="chat-run" aria-live="polite"><h2>{result.data?labels[result.data.state]:c('Memeriksa status pertanyaan','Checking question status')}</h2>
     {result.error&&<p>{c('Status belum dapat diperiksa. Ini tidak berarti pertanyaan gagal atau dibatalkan.','Status could not be checked. This does not mean the question failed or was cancelled.')}</p>}
     {['bounded','paused'].includes(result.phase)&&<p>{c('Pemeriksaan otomatis berhenti. Periksa kembali untuk melihat status terbaru.','Automatic checking has stopped. Check again for the latest status.')}</p>}
-    <Button disabled={result.retryBlocked||result.phase==='loading'} onClick={result.refresh}>{c('Periksa status pertanyaan','Check question status')}</Button>
+    {['bounded','paused','error'].includes(result.phase)&&<Button disabled={result.retryBlocked} onClick={result.refresh}>{c('Periksa status pertanyaan','Check question status')}</Button>}
   </section>;
 }
 

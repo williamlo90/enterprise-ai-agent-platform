@@ -25,7 +25,7 @@ function SourceReader({reference,onUnavailable,revision=0,focusOnLoad=true,onFoc
   const result=usePrivateRead('/api/v1/knowledge/sources/'+reference.version_id+'/content',decode,request+revision);
   const unavailable=result.error?.kind==='not_found' || result.error?.kind==='forbidden';
   useEffect(() => {if (unavailable) onUnavailable?.();},[unavailable,onUnavailable]);
-  useEffect(() => {const element=result.data?.location?target.current:heading.current;if (element&&!focused.current&&focusOnLoad) {focused.current=true;onFocused?.();element.focus({preventScroll:true});element.scrollIntoView?.({block:'nearest'});}},[result.data,focusOnLoad,onFocused]);
+  useEffect(() => {const element=result.data?.location?target.current:heading.current;if (element&&!focused.current&&focusOnLoad) {focused.current=true;onFocused?.();element.focus({preventScroll:true});const panel=element.closest<HTMLElement>('.source-workspace-panel');if(panel){const offset=element.getBoundingClientRect().top-panel.getBoundingClientRect().top;if(offset<0||offset>panel.clientHeight-48)panel.scrollTop+=offset-16;}else element.scrollIntoView?.({block:'nearest'});}},[result.data,focusOnLoad,onFocused]);
   if (result.loading) return <StatusMessage kind="loading" title={c('Memuat sumber','Loading source')} />;
   if (result.error) return <PrivateReadError error={result.error} cooling={result.cooling} retry={() => setRequest((value) => value+1)} />;
   if (!result.data) return null;
@@ -33,12 +33,12 @@ function SourceReader({reference,onUnavailable,revision=0,focusOnLoad=true,onFoc
   return <><header className="source-heading"><h2 tabIndex={-1} ref={heading}>{source.title}</h2>
     <p>{c('Versi ','Version ')+source.version_no} · {source.publication_state==='superseded'?c('Versi lama — telah digantikan','Previous version — superseded'):c('Diterbitkan','Published')}</p>
     {reference.label && <p>{c('Referensi ','Reference ')+reference.label}</p>}
-    <p className="field-hint">{c('Teks hasil ekstraksi','Extracted text')}</p>
-    {(source.valid_from || source.valid_until) && <p className="field-hint">{c('Periode sumber (Asia/Singapore): mulai inklusif ','Source period (Asia/Singapore): inclusive from ')}{source.valid_from??'—'}{c(', sampai eksklusif ',', exclusive until ')}{source.valid_until??'—'}</p>}
-    <Button disabled={result.cooling} onClick={() => setRequest((value) => value+1)}>{c('Periksa akses terbaru','Check current access')}</Button>
+    <p className="field-hint">{c('Kebijakan yang menjadi dasar jawaban.','The policy behind this answer.')}</p>
+    {(source.valid_from || source.valid_until) && <p className="field-hint">{c('Berlaku mulai ','Effective from ')}{source.valid_from??'—'}{c(' sampai ',' until ')}{source.valid_until??'—'}</p>}
+    <Button variant="quiet" disabled={result.cooling} onClick={() => setRequest((value) => value+1)}>{c('Periksa akses terbaru','Check current access')}</Button>
   </header>
     {source.chunks.map((chunk) => <section key={chunk.chunk_no} ref={location?.chunk.chunk_no===chunk.chunk_no?target:undefined} tabIndex={-1} className="source-chunk" aria-label={c('Halaman ','Page ')+chunk.page+', '+c('chunk ','chunk ')+chunk.chunk_no}>
-      <h3>{c('Halaman ','Page ')+chunk.page} · {c('Chunk ','Chunk ')+chunk.chunk_no}</h3><p className="field-hint">{c('Posisi teks ','Text position ')+chunk.start+'–'+chunk.end}</p>
+      <h3>{c('Halaman ','Page ')+chunk.page}</h3>
       <SourceHighlight text={chunk.text} ranges={location?.chunk.chunk_no===chunk.chunk_no?location.ranges:[]} />
     </section>)}
   </>;
@@ -74,7 +74,7 @@ export function SourceWorkspace({children,refreshKey=0,suspended=false,onUnavail
   // eslint-disable-next-line react-hooks/refs
   return <div className={'source-workspace'+(selected?' source-workspace--open':'')}><div ref={main} className="source-workspace-main">{children(open,clear)}</div>
     <aside className="source-workspace-panel" aria-label={c('Sumber','Source')} hidden={!selected}>
-      {selected && <><Button onClick={() => {void close();}}>{c('Kembali ke posisi sebelumnya','Back to previous position')}</Button>{suspended?<StatusMessage kind="loading" title={c('Memeriksa akses percakapan','Checking conversation access')}/>:<SourceReader key={selected.serial} reference={selected.reference} onUnavailable={unavailable} revision={refreshKey} focusOnLoad={focusedSerial!==selected.serial} onFocused={()=>setFocusedSerial(selected.serial)} />}</>}
+      {selected && <><Button onClick={() => {void close();}}>{c('Kembali ke posisi sebelumnya','Back to previous position')}</Button><div hidden={suspended} inert={suspended||undefined}><SourceReader key={selected.serial} reference={selected.reference} onUnavailable={unavailable} revision={refreshKey} focusOnLoad={focusedSerial!==selected.serial} onFocused={()=>setFocusedSerial(selected.serial)} /></div></>}
     </aside></div>;
 }
 
