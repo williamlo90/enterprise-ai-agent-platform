@@ -21,6 +21,26 @@ def test_context_keeps_current_question_distinct_from_previous_topic():
     assert data['question']=='Kalau ayat 3?' and data['previous_question']=='Policy pasal 1 ayat 2 apa?'
     assert data['previous_question'] not in data['sources'][0]['text']
 
+def test_broad_answer_preserves_and_displays_multiple_verified_rules():
+    policy='Receipts are required. Claims must be submitted within 7 days. Approval is required.'
+    ctx=context('Any other information?','en',[hit(policy)])
+    selected=parse_proposal(proposal(quote=policy),ctx)
+    output=render(selected,ctx,'en')
+    assert '- Receipts are required. [S1]' in output['text']
+    assert '- Claims must be submitted within 7 days. [S1]' in output['text']
+    assert '- Approval is required. [S1]' in output['text']
+    assert output['citations'][0]['quote']==policy
+
+@pytest.mark.parametrize('quote',[
+    'Receipts are required. Approval is required.',
+    'Approval is required. Receipts are required.',
+    'Receipts are optional. Claims must be submitted within 7 days.',
+    'Claims must be submitted within 7 days',
+])
+def test_multi_sentence_quote_cannot_skip_reorder_or_change_source(quote):
+    ctx=context('Any other information?','en',[hit('Receipts are required. Claims must be submitted within 7 days. Approval is required.')])
+    with pytest.raises(RagFailure):parse_proposal(proposal(quote=quote),ctx)
+
 def hit(text='Travel claims must be submitted within 7 calendar days after returning.',**values):
     return dict(version_id=str(uuid4()),version_no=1,index_generation=1,access_revision=1,chunk_no=0,page=1,start=0,text=text,text_digest=sha(text),**values)
 

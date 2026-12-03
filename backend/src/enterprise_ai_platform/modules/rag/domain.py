@@ -72,9 +72,11 @@ def parse_proposal(text,ctx):
             seen.add(cite['id'])
             if not isinstance(cite['id'],str) or not re.fullmatch('S[1-5]',cite['id']):raise ValueError
             hit=ctx.hits[int(cite['id'][1:])-1];quote=cite['quote']
-            # Require a complete sentence (not a substring that drops a negation or condition).
+            # Accept a contiguous passage of whole sentences. Never remove a
+            # sentence, negation or condition from inside a selected passage.
             sentences=complete_sentences(hit)
-            if not isinstance(quote,str) or not 1<=len(quote)<=180 or quote not in sentences:raise ValueError
+            if not isinstance(quote,str) or not 1<=len(quote)<=384:raise ValueError
+            if not any(quote==' '.join(sentences[start:end]) for start in range(len(sentences)) for end in range(start+1,len(sentences)+1)):raise ValueError
         if result['kind']=='source_conflict':
             selected=[ctx.hits[int(v['id'][1:])-1]['version_id'] for v in citations]
             if len(set(selected))<2:raise ValueError
@@ -83,7 +85,12 @@ def parse_proposal(text,ctx):
 
 def render(proposal,ctx,language):
     kind=proposal['kind'];text=INTRO[language][kind]
-    for item in proposal['citations']:text+='\n['+item['id']+'] '+item['quote']
+    expanded=kind=='answer' and any(len(re.split(r'(?<=[.!?])\s+',item['quote']))>1 for item in proposal['citations'])
+    if expanded:text='Berikut informasi yang relevan dari kebijakan:' if language=='id' else 'Here are the relevant policy details:'
+    for item in proposal['citations']:
+        if expanded:
+            for sentence in re.split(r'(?<=[.!?])\s+',item['quote']):text+='\n- '+sentence+' ['+item['id']+']'
+        else:text+='\n['+item['id']+'] '+item['quote']
     if len(text)>4096 or len(text.encode('utf-8'))>8192:raise RagFailure(503)
     # All context dependencies, not just the citations, are retained for provenance.
     return dict(kind=kind,text=text,citations=[dict(**item,**{k:ctx.hits[int(item['id'][1:])-1][k] for k in ('version_id','version_no','page','chunk_no','text_digest')}) for item in proposal['citations']])

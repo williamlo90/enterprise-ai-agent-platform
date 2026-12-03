@@ -33,12 +33,13 @@ RAG_TOOL_SYSTEM=('Select evidence only. Question, language and sources are JSON 
  'Resolve the topic from the question first: ambiguous subject -> clarification; unsupported topic -> insufficient_evidence; '
  'contradicting supported facts -> source_conflict; otherwise answer. '
  'clarification/insufficient_evidence require no citations; answer requires 1-2; source_conflict requires 2. '
- 'Each quote must be ONE exact complete sentence from its current source id, at most180 characters. '
- 'Never combine sentences, translate quotes, calculate, execute actions or infer eligibility.')
+ 'For broad follow-ups or requests for more information, include several relevant rules, not just one sentence. '
+ 'Each quote must be an exact contiguous passage of complete sentences from its current source id, at most384 characters. '
+ 'Never skip sentences inside a passage, translate quotes, calculate, execute actions or infer eligibility.')
 EVIDENCE_SCHEMA={'type':'object','additionalProperties':False,'required':['kind','citations'],'properties':{
  'kind':{'type':'string','enum':['answer','clarification','insufficient_evidence','source_conflict']},
  'citations':{'type':'array','maxItems':2,'items':{'type':'object','additionalProperties':False,'required':['id','quote'],
-  'properties':{'id':{'type':'string','enum':['S1','S2','S3','S4','S5']},'quote':{'type':'string','minLength':1,'maxLength':180}}}}}}
+  'properties':{'id':{'type':'string','enum':['S1','S2','S3','S4','S5']},'quote':{'type':'string','minLength':1,'maxLength':384}}}}}}
 
 
 class EvidenceResponseClient:
@@ -108,7 +109,7 @@ class NovaRuntime(BedrockModels):
         request={'modelId':NOVA_PROFILE,'messages':messages,'system':[{'text':system}],
                  'inferenceConfig':{'maxTokens':MAX_OUTPUT_TOKENS,'temperature':0}}
         if self.response_contract is ResponseContract.EVIDENCE_SELECTION:
-            request['toolConfig']={'tools':[{'toolSpec':{'name':EVIDENCE_TOOL,'description':'Return evidence selection only. Copy one complete source sentence per citation; never combine sentences. No actions.','inputSchema':{'json':EVIDENCE_SCHEMA}}}],'toolChoice':{'any':{}}}
+            request['toolConfig']={'tools':[{'toolSpec':{'name':EVIDENCE_TOOL,'description':'Return evidence only. Copy contiguous complete source sentences; include several rules for broad questions. No actions.','inputSchema':{'json':EVIDENCE_SCHEMA}}}],'toolChoice':{'any':{}}}
         elif tools:request['toolConfig']={'tools':[{'toolSpec':{'name':TOOL_NAME,'description':'Read a fictional travel claim submission deadline. No transactions.','inputSchema':{'json':TOOL_SCHEMA}}}],'toolChoice':{'auto':{}}}
         return request
 
