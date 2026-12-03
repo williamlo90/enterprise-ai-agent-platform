@@ -1,6 +1,6 @@
 const id = {
   signIn: 'Masuk melalui akun perusahaan', signOut: 'Keluar', signOutNote: 'Keluar dari aplikasi ini tidak otomatis mengakhiri sesi SSO perusahaan.',
-  welcome: 'Akses knowledge perusahaan', intro: 'Masuk untuk menggunakan ruang kerja sesuai akses perusahaan Anda.',
+  welcome: 'Ruang kerja perusahaan', intro: 'Temukan jawaban kebijakan dan siapkan pengajuan biaya Anda.',
   loading: 'Memeriksa sesi', loadingHint: 'Akses perusahaan diperiksa sebelum ruang kerja ditampilkan.',
   unavailable: 'Sesi belum dapat diperiksa', unavailableHint: 'Periksa koneksi lalu coba lagi. Ruang kerja ditutup sampai sesi terverifikasi.',
   serviceUnavailable: 'Layanan masuk belum tersedia', serviceUnavailableHint: 'Aplikasi belum dapat menghubungkan akun Anda ke ruang kerja. Hubungi pengelola aplikasi untuk mengaktifkan layanan masuk, lalu periksa kembali.',
@@ -9,7 +9,7 @@ const id = {
   invalid: 'Konteks akses perlu diperiksa ulang', invalidHint: 'Sesi atau akses dapat berubah. Periksa kembali sebelum melanjutkan.',
   unknown: 'Hasil permintaan belum dapat dipastikan. Periksa sesi untuk mengetahui perusahaan yang aktif atau apakah Anda sudah keluar.',
   check: 'Periksa sesi lagi', noMembership: 'Belum ada akses perusahaan', noMembershipHint: 'Akun Anda sudah masuk, tetapi belum mempunyai keanggotaan. Hubungi administrator perusahaan.',
-  choose: 'Pilih perusahaan', company: 'Perusahaan', chooseHint: 'Hanya keanggotaan yang tersedia untuk akun Anda yang ditampilkan.',
+  choose: 'Pilih perusahaan', company: 'Perusahaan', chooseHint: 'Pilih ruang kerja untuk mulai bertanya dan mengurus pengajuan.',
   continue: 'Gunakan perusahaan', change: 'Ganti perusahaan', pending: 'Memperbarui sesi', pendingHint: 'Permintaan sedang diperiksa. Jangan kirim ulang.',
   chat: 'Percakapan', knowledge: 'Dokumen', access: 'Akses ruang kerja', noRole: 'Belum ada halaman yang tersedia untuk peran Anda',
   noRoleHint: 'Peran administrator atau penyetuju tidak otomatis memberikan akses karyawan atau pengelola dokumen.',

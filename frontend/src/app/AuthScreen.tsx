@@ -31,14 +31,14 @@ function TenantPicker({ state, auth }: { state: AuthState; auth: AuthController 
   const { locale } = usePreferences(); const c = authMessages[locale];
   const navigate = useNavigate();
   const [selected, setSelected] = useState(state.identity?.active_membership_id ?? state.identity?.memberships[0]?.membership_id ?? '');
-  return <section className="auth-panel"><h1>{c.choose}</h1><p>{c.chooseHint}</p>
+  return <section className="auth-panel auth-company"><svg className="auth-company-mark" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M10 40V10h20v30M30 20h8v20M6 40h36M17 17h6m-6 7h6m-6 7h6M19 40v-5"/></svg><header><h1>{c.choose}</h1><p>{c.chooseHint}</p></header>
     <form onSubmit={(event) => { event.preventDefault(); if (selected) void auth.change({ kind: 'switch', membershipId: selected }).then(() => {
       const next = auth.getSnapshot(); if (next.kind === 'ready' && next.identity) void navigate(landing(next.identity), { replace: true });
     }); }}>
       <SelectField label={c.company} value={selected} onChange={(e) => setSelected(e.target.value)}
         options={(state.identity?.memberships ?? []).map((m) => ({ value: m.membership_id, label: m.tenant_name }))} />
       <Button type="submit" variant="primary" disabled={!selected}>{c.continue}</Button>
-    </form>
+    </form><div className="auth-card-footer"><Button variant="quiet" onClick={()=>{void auth.change({kind:'logout'});}}>{c.signOut}</Button><span>{locale==='id'?'Akun perusahaan':'Company account'}</span></div>
   </section>;
 }
 export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?: AuthPages; api?:ApiCoordinator }) {
@@ -54,7 +54,7 @@ export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?:
   const current = identity?.memberships.find((m) => m.membership_id === identity.active_membership_id);
   const labels = { ...base, publicScope: current?.tenant_name ?? c.access, publicView: current?.tenant_name ?? c.access };
   const ready = state.kind === 'ready' && !!identity;
-  const navigation = <>{ready && canOpen(identity, '/chat') && <Link className="nav-link" to="/chat" aria-current={location.pathname === '/chat' ? 'page' : undefined}>{c.chat}</Link>}
+  const navigation = <>{ready && canOpen(identity, '/chat') && <Link className="nav-link" to="/chat" aria-current={location.pathname.startsWith('/chat') ? 'page' : undefined}>{c.chat}</Link>}
     {ready && canOpen(identity,'/reimbursements') && <Link className="nav-link" to="/reimbursements" aria-current={location.pathname.startsWith('/reimbursements')?'page':undefined}>{locale==='id'?'Penggantian biaya':'Reimbursements'}</Link>}
     {ready&&canOpen(identity,'/tasks')&&<Link className="nav-link" to="/tasks">{locale==='id'?'Perlu Tindakan':'Action required'}</Link>}
     {ready&&canOpen(identity,'/approvals')&&<Link className="nav-link" to="/approvals">{locale==='id'?'Persetujuan':'Approvals'}</Link>}
@@ -65,7 +65,7 @@ export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?:
     {ready && canOpen(identity, '/organization') && <Link className="nav-link" to="/organization" aria-current={location.pathname.startsWith('/organization') ? 'page' : undefined}>{locale==='id'?'Organisasi':'Organization'}</Link>}
     <Link className="nav-link" to="/appearance">{c.appearance}</Link></>;
   if (appearance) return <AppearancePage returnLink={<Link to="/">{c.return}</Link>} />;
-  if (ready) return <><div hidden={state.suspended} inert={state.checking || undefined} aria-busy={state.checking || undefined}><NavigationBoundary key={state.stamp!.generation}>{(request) => <AppShell labels={labels} navigation={navigation}
+  if (ready) return <><div hidden={state.suspended} inert={state.checking || undefined} aria-busy={state.checking || undefined}><NavigationBoundary key={state.stamp!.generation}>{(request) => <AppShell variant={location.pathname==='/tenants'?'access':'workspace'} labels={labels} navigation={navigation}
     renderHomeLink={(children) => <Link className="brand" to="/" aria-label="Enterprise AI Agent Platform">{children}</Link>} actions={<>
     <Button onClick={() => request(() => { void navigate('/tenants'); })}>{c.change}</Button>
     <Button onClick={() => request(() => { void auth.change({ kind: 'logout' }); })}>{c.signOut}</Button>
@@ -84,14 +84,14 @@ export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?:
         <div className="page-heading"><h1>{location.pathname === '/knowledge' ? c.knowledge : c.chat}</h1></div>
         <StatusMessage kind="empty" title={c.feature}><p>{c.featureHint}</p></StatusMessage>
       </ReadingLayout>)}
-    <p className="session-note">{c.signOutNote}</p>
+
   </AppShell>}</NavigationBoundary></div>{state.suspended&&<StatusMessage kind="loading" title={c.loading}/>}</>;
   let content: ReactNode;
-  if (state.kind === 'signed_out') content = <section className="auth-panel"><h1>{c.welcome}</h1><p>{c.intro}</p>
-    <a className="button button--primary" href="/api/v1/auth/login?return_to=home" referrerPolicy="no-referrer">{c.signIn}</a></section>;
+  if (state.kind === 'signed_out') content = <section className="auth-panel auth-sign-in"><header><h1>{c.welcome}</h1><p>{c.intro}</p></header>
+    <a className="button button--primary" href="/api/v1/auth/login?return_to=home" referrerPolicy="no-referrer">{c.signIn}<span aria-hidden="true"> →</span></a><p className="auth-card-caption">{locale==='id'?'Kebijakan perusahaan dan pengajuan biaya, dalam satu ruang kerja.':'Company policies and expense requests, in one workspace.'}</p></section>;
   else if (state.kind === 'no_membership' || state.kind === 'needs_tenant') content = <>
     {state.kind === 'no_membership' ? <StatusMessage kind="empty" title={c.noMembership}><p>{c.noMembershipHint}</p></StatusMessage> : <TenantPicker state={state} auth={auth} />}
-    <Button onClick={() => { void auth.change({ kind: 'logout' }); }}>{c.signOut}</Button><p className="field-hint">{c.signOutNote}</p></>;
+    {state.kind==='no_membership'&&<Button onClick={() => { void auth.change({ kind: 'logout' }); }}>{c.signOut}</Button>}</>;
   else if (state.kind === 'booting' || state.kind === 'pending') content = <StatusMessage kind="loading" title={state.kind === 'pending' ? c.pending : c.loading}><p>{state.kind === 'pending' ? c.pendingHint : c.loadingHint}</p></StatusMessage>;
   else content = <section className="auth-access" aria-labelledby="access-heading">
     <header className="auth-access-heading"><h1 id="access-heading">{c.welcome}</h1><p>{c.accessHint}</p></header>
@@ -100,5 +100,5 @@ export function AuthScreen({ auth, pages, api }: { auth: AuthController; pages?:
     </StatusMessage>
     <div className="auth-access-actions"><Button onClick={() => { void auth.refresh(); }}>{c.check}</Button><Link to="/appearance">{c.appearanceAction}</Link></div>
   </section>;
-  return <AppShell labels={labels} navigation={navigation}>{content}</AppShell>;
+  return <AppShell variant="access" labels={labels} navigation={navigation} actions={<Link className="auth-appearance-link" to="/appearance">{c.appearance}</Link>}>{content}<p className="auth-shell-footer">Enterprise AI Agent Platform</p></AppShell>;
 }
