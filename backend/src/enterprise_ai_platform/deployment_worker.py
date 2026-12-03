@@ -1,5 +1,5 @@
 """Serial scheduler/executor. Explicit runtime flags; never starts from API import."""
-import asyncio,contextlib,json,logging,os,signal,time
+import asyncio,contextlib,json,logging,os,signal,time,traceback
 from uuid import UUID
 from psycopg import sql
 from psycopg.types.json import Jsonb
@@ -20,7 +20,7 @@ from enterprise_ai_platform.integrations.checkpoints.rag_graph import build_rag_
 from enterprise_ai_platform.integrations.checkpoints.assisted_graph import build_assisted_graph
 
 async def main_loop():
- settings=load_settings(None);resources=build_resources(settings);resources.background_refresh=False;stop=asyncio.Event();loop=asyncio.get_running_loop()
+ settings=load_settings(None);resources=build_resources(settings);stop=asyncio.Event();loop=asyncio.get_running_loop()
  for signum in (signal.SIGTERM,signal.SIGINT):loop.add_signal_handler(signum,stop.set)
  parser=None;repo=PostgresJobRepository(resources.database)
  scheduler=JobService(repo,os.environ['SCHEDULER_CREDENTIAL']);executors=json.loads(os.environ['EXECUTORS_JSON'])
@@ -75,7 +75,7 @@ async def main_loop():
         turn=await build_assisted_turn(resources.database,jobs,claim,source=resources.drafts.source,model_factory=lambda before:build_workflow_model(before,fictional_apac=True))
         from langgraph.types import Command
         return await turn.run(build_assisted_graph,resume_input=Command(resume={'continue':True}) if route.get('resuming') else None)
-       turn=await build_rag_turn(resources.database,jobs,claim,model_factory=lambda before:build_model_adapters(before,fictional_apac=True))
+       turn=await build_rag_turn(resources.database,jobs,claim,model_factory=lambda before:build_model_adapters(before,fictional_apac=True),prompt_version=os.environ.get('EAI_RAG_PROMPT_VERSION','rag-extractive-v1'))
        return await turn.run(build_rag_graph)
       if kind in ('action.dispatch','action.reconcile'):
        worker=workflow_worker(settings,resources.database,key)
@@ -87,7 +87,15 @@ async def main_loop():
      if isinstance(error,ValueError) and str(error)=='Unconfigured executor':raise
      # The owning worker/lease recovery decides whether retry is safe. Never
      # complete or blindly retry a possibly committed financial/model effect.
-     print('{"event":"worker_held"}',flush=True)
+     detail=error
+     for _ in range(8):
+      if isinstance(detail,BaseExceptionGroup) and detail.exceptions:detail=detail.exceptions[0]
+      elif detail.__cause__ is not None:detail=detail.__cause__
+      elif detail.__context__ is not None:detail=detail.__context__
+      else:break
+     frames=traceback.extract_tb(detail.__traceback__)
+     print(json.dumps({'event':'worker_held','error_type':type(detail).__name__,
+      'error_code':getattr(detail,'code',None),'frames':[{'function':f.name,'line':f.lineno} for f in frames[-3:]]}),flush=True)
      try:await asyncio.wait_for(stop.wait(),timeout=2)
      except TimeoutError:pass
  finally:

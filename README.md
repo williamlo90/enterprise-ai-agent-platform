@@ -8,7 +8,7 @@ and explicit human approval.
 
 ![Knowledge search with source inspection](docs/product-tour/workspace-dark.png)
 
-[Product tour](docs/product-tour/README.md) | [Architecture](ARCHITECTURE.md) | [Case study](docs/portfolio/CASE_STUDY.md) | [Getting started](docs/GETTING_STARTED.md)
+[Product tour](docs/product-tour/README.md) | [AWS demo](deployment/demo/DEMO.md) | [Architecture](ARCHITECTURE.md) | [Case study](docs/portfolio/CASE_STUDY.md) | [Getting started](docs/GETTING_STARTED.md)
 
 ## What it does
 

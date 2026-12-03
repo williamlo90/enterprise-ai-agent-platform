@@ -225,3 +225,134 @@ mark { background: var(--selected); color: var(--ink); box-decoration-break: clo
 .administration dl>div {display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:1rem;padding-block:.25rem;}
 .administration dd {margin:0;white-space:pre-wrap;}
 @media(max-width:600px){.administration dl>div{grid-template-columns:1fr;gap:.25rem;}.administration input,.administration select,.administration .button{min-height:44px;max-width:100%;}}
+
+/* Enterprise workspace: one canvas, quiet navigation, and an invoice-like claim sheet. */
+:root { --canvas:#f5f7f7; --surface:#ffffff; --ink:#202b2a; --muted:#61706d; --line:#e1e7e5; --control-line:#b8c4c0; --selected:#e9eeec; --radius:8px; }
+:root[data-theme="dark"] { --canvas:#141716; --surface:#1d2220; --ink:#edf2ef; --muted:#b0bdb7; --line:#343d38; --control-line:#788c81; --selected:#2b3530; }
+body { font-family:inherit; }
+.app-header { background:var(--surface); min-block-size:72px; }
+.app-header .button { min-block-size:36px; padding:7px 12px; font-size:.8125rem; }
+.sidebar { background:var(--canvas); }
+.nav-link[aria-current="page"] { background:var(--selected); color:var(--ink); }
+.nav-link:hover { text-decoration:none; background:var(--selected); }
+.page-heading { margin-block-end:24px; }
+.page-heading h1 { font-size:1.5rem; letter-spacing:-.025em; }
+.page-heading p { margin-block-start:6px; font-size:.875rem; }
+.main-content > .workspace-footer, .session-note { color:var(--muted); font-size:.75rem; }
+.button { min-block-size:40px; border-radius:6px; font-size:.875rem; }
+.button--primary { background:var(--ink); border-color:var(--ink); color:var(--surface); }
+.button--primary:hover:not(:disabled) { text-decoration:none; opacity:.9; }
+.field label { font-size:.875rem; }
+.field input:not([type="checkbox"]),.field select,.field textarea { background:var(--surface); }
+@media(min-width:1101px) {
+ /* 1440 = 224 navigation + 32 gutter + 1152 canvas + 32 gutter. */
+ .app-shell { grid-template-columns:224px minmax(0,1fr); grid-template-rows:72px 1fr; }
+ .app-header { position:sticky; inset-block-start:0; z-index:20; padding:12px 24px; }
+ .sidebar { grid-column:1; grid-row:2; position:sticky; inset-block-start:72px; block-size:calc(100dvh - 72px); flex-direction:column; align-items:stretch; gap:20px; padding:28px 16px 20px; border-block-end:0; border-inline-end:1px solid var(--line); }
+ .sidebar nav { display:grid; gap:5px; }
+ .sidebar .scope-label { padding:0 12px; font-size:.75rem; }
+ .sidebar-footnote { display:block; margin-block-start:auto; font-size:.6875rem; }
+ .nav-link { min-block-size:40px; padding:9px 12px; font-size:.875rem; border-radius:6px; }
+ .main-content { grid-column:2; grid-row:2; padding:30px 32px; }
+}
+.reimbursement { max-inline-size:none; }
+.claim-workspace { container:claim / inline-size; }
+.claim-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-block-end:20px; }
+.claim-back { display:inline-flex; align-items:center; gap:8px; color:var(--muted); text-decoration:none; font-size:.8125rem; }
+.claim-back:hover { color:var(--ink); text-decoration:underline; }
+.claim-toolbar .button { min-block-size:34px; font-size:.75rem; padding:6px 10px; background:var(--surface); }
+.claim-sheet { min-inline-size:0; }
+.claim-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:24px; padding:28px 30px; border:1px solid var(--line); border-radius:10px; background:var(--surface); margin-block-end:20px; }
+.claim-summary-copy { min-inline-size:0; }
+.claim-summary h2 { margin-block:14px 6px; font-size:1.375rem; letter-spacing:-.025em; }
+.claim-summary-copy > p { color:var(--muted); font-size:.875rem; }
+.claim-summary-copy > .claim-reference { margin-block-start:6px; font-size:.6875rem; color:var(--muted); overflow-wrap:anywhere; }
+.claim-status { display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:5px; background:var(--selected); font-size:.75rem; font-weight:600; }
+.claim-status > span { inline-size:5px; block-size:5px; border-radius:50%; background:currentColor; }
+.claim-status--approved { color:var(--success); background:var(--success-bg); }
+.claim-status--rejected { color:var(--error); background:var(--error-bg); }
+.claim-amount { text-align:end; margin-inline-start:auto; }
+.claim-amount > span { color:var(--muted); font-size:.75rem; }
+.claim-amount .reimbursement-total { color:var(--ink); font-size:2rem; font-weight:600; letter-spacing:-.04em; line-height:1.3; margin-block:5px; }
+/* The primary detail and policy rail share a 20px gutter; both collapse in DOM order. */
+.claim-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(270px,.58fr); gap:20px; align-items:start; }
+.claim-primary,.claim-secondary { display:grid; gap:20px; min-inline-size:0; }
+.claim-panel { padding:24px; border:1px solid var(--line); border-radius:10px; background:var(--surface); min-inline-size:0; }
+.claim-panel h3 { font-size:.9375rem; font-weight:600; line-height:1.4; margin:0; }
+.claim-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.claim-panel-heading > span { color:var(--muted); font-size:.75rem; }
+.claim-period { font-size:.8125rem; color:var(--muted); margin-block-start:8px; }
+.claim-expenses { margin-block-start:20px; }
+.claim-expense-row,.claim-expense-total { display:flex; justify-content:space-between; align-items:start; gap:16px; padding-block:16px; border-block-start:1px solid var(--line); font-size:.875rem; }
+.claim-expense-row > div { min-inline-size:0; }
+.claim-expense-row > strong,.claim-expense-total > strong { white-space:nowrap; font-variant-numeric:tabular-nums; text-align:end; }
+.claim-expense-row strong { font-weight:500; }
+.claim-expense-row span { display:block; color:var(--muted); font-size:.75rem; margin-block-start:5px; }
+.claim-expense-total { padding-block-end:0; align-items:center; }
+.claim-receipts { display:grid; gap:12px; margin-block-start:20px; }
+.claim-receipt-row { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+.claim-receipt-row > svg { inline-size:22px; block-size:26px; fill:none; stroke:var(--muted); stroke-width:1.4; flex:none; }
+.claim-receipt-row > div { flex:1; min-inline-size:100px; font-size:.875rem; }
+.claim-receipt-row strong { font-weight:500; }
+.claim-receipt-row span { display:block; font-size:.75rem; color:var(--muted); margin-block-start:3px; }
+.claim-receipt-row .button { min-block-size:34px; padding:6px 10px; font-size:.75rem; }
+.claim-policy > p { font-size:.8125rem; color:var(--muted); margin-block-start:10px; }
+.claim-facts { display:grid; gap:0; margin:18px 0 0; }
+.claim-facts > div { padding-block:13px; border-block-start:1px solid var(--line); }
+.claim-facts dt { color:var(--muted); font-size:.75rem; }
+.claim-facts dd { margin:4px 0 0; font-size:.875rem; font-weight:500; font-variant-numeric:tabular-nums; }
+.claim-stages,.claim-activity { padding:0; margin:20px 0 0; list-style:none; display:grid; gap:20px; }
+.claim-stages li,.claim-activity li { display:flex; align-items:start; gap:12px; }
+.claim-stage-mark { flex:none; inline-size:26px; block-size:26px; display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; font-size:.75rem; }
+.claim-stages [data-state="approved"] .claim-stage-mark { background:var(--success-bg); color:var(--success); border-color:transparent; }
+.claim-stage-mark svg { inline-size:15px; block-size:15px; fill:none; stroke:currentColor; stroke-width:1.8; }
+.claim-stages strong,.claim-activity strong { font-size:.8125rem; font-weight:500; }
+.claim-stages li > div > span,.claim-activity p { display:block; font-size:.75rem; color:var(--muted); margin-block-start:4px; }
+.claim-activity-dot { inline-size:7px; block-size:7px; margin:7px 4px 0; border-radius:50%; background:var(--success); flex:none; }
+.claim-empty { color:var(--muted); font-size:.8125rem; margin-block-start:18px; }
+.claim-reference-details { font-size:.75rem; color:var(--muted); padding:0 4px; }
+.claim-reference-details summary { cursor:pointer; }
+.claim-reference-details dl { margin:16px 0; display:grid; gap:6px; }
+.claim-reference-details dd { margin:0 0 10px; overflow-wrap:anywhere; font-size:.6875rem; }
+.claim-decision h2 { font-size:1rem; }
+.claim-decision fieldset { display:grid; gap:16px; }
+.claim-decision fieldset > p { color:var(--muted); font-size:.8125rem; }
+.claim-decision legend { font-size:.75rem; color:var(--muted); padding-block-start:12px; }
+.reimbursement-section { padding:24px; margin-block:20px; background:var(--surface); border:1px solid var(--line); border-radius:10px; }
+.reimbursement-section > h2 { margin-block-end:12px; }
+.reimbursement-list li { align-items:center; font-size:.875rem; }
+.reimbursement-list a { text-decoration:none; font-weight:500; }
+.reimbursement-list li > span { font-size:.75rem; color:var(--muted); }
+.reimbursement-form { background:var(--surface); padding:24px; border:1px solid var(--line); border-radius:10px; }
+.reimbursement-preview { background:var(--selected); padding:24px; border:0; border-radius:8px; display:grid; gap:12px; }
+.reimbursement-preview h3 { font-size:.9375rem; margin:12px 0 0; }
+.reimbursement-preview p { font-size:.875rem; }
+.reimbursement-preview .reimbursement-total { font-size:1.75rem; }
+.reimbursement-preview > .button { margin-block-start:12px; }
+.reimbursement-expense { display:grid; gap:16px; }
+@container claim (inline-size < 780px) { .claim-grid { grid-template-columns:minmax(0,1fr); } .claim-amount .reimbursement-total { font-size:1.75rem; } }
+@media(max-width:1100px) {
+ .sidebar { display:none; } .mobile-menu-button { display:inline-flex; margin-inline-start:auto; }
+ .main-content { padding:28px 24px; }
+ .app-shell { grid-template-rows:auto 1fr; }
+}
+@media(max-width:640px) {
+ .main-content { padding:22px 16px; } .claim-summary { padding:22px; gap:20px; }
+ .claim-summary h2 { font-size:1.25rem; } .claim-panel { padding:20px; }
+ .claim-amount { margin-inline-start:0; text-align:start; flex-basis:100%; padding-block-start:16px; border-block-start:1px solid var(--line); }
+ .claim-toolbar { align-items:center; } .claim-toolbar .button { font-size:.6875rem; }
+ .claim-expense-row { gap:12px; } .claim-expense-row > strong { white-space:normal; }
+ .reimbursement-form,.reimbursement-section { padding:20px; }
+ .app-header .button,.claim-receipt-row .button { min-block-size:44px; }
+ .claim-status { font-size:.75rem; }
+}
+
+@media(max-width:640px) {
+ .app-header .public-scope { flex:1 1 auto; order:1; font-size:.75rem; }
+ .app-header .session-controls { order:1; margin-inline-start:0; gap:8px; }
+ .app-header .brand { flex:1 1 auto; }
+}
+
+.claim-panel-heading > span,.claim-period,.claim-amount > span,.claim-status,.claim-facts dt,.claim-stages li > div > span,.claim-activity p,.claim-empty,.claim-receipt-row span,.claim-expense-row span,.claim-toolbar .button { font-size:.8125rem; }
+
+.claim-list-reference { display:block; margin-block-start:4px; color:var(--muted); font-size:.75rem; font-weight:400; }

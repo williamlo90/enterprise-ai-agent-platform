@@ -12,7 +12,7 @@ class KubernetesFileParser(DockerFileParser):
   name='parser-'+uuid4().hex;namespace='enterprise-ai-parser'
   args=['kubectl','--kubeconfig=/etc/eai/kubeconfig','-n',namespace]
   manifest={'apiVersion':'v1','kind':'Pod','metadata':{'name':name,'labels':{'app':'isolated-parser'}},'spec':{
-   'automountServiceAccountToken':False,'enableServiceLinks':False,'restartPolicy':'Never','activeDeadlineSeconds':45,
+   'automountServiceAccountToken':False,'enableServiceLinks':False,'restartPolicy':'Never','activeDeadlineSeconds':45,'terminationGracePeriodSeconds':1,
    'securityContext':{'runAsNonRoot':True,'runAsUser':65534,'runAsGroup':65534,'seccompProfile':{'type':'RuntimeDefault'}},
    'containers':[{'name':'parser','image':self.image,'command':['python','-I','-c','import time; time.sleep(40)'],
     'securityContext':{'allowPrivilegeEscalation':False,'readOnlyRootFilesystem':True,'capabilities':{'drop':['ALL']}},

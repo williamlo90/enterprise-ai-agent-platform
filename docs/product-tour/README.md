@@ -30,3 +30,10 @@ The workspace also supports a light appearance, with the same source inspection 
 ![Source inspection in light appearance](source-search.png)
 
 [Back to project](../../README.md) | [Architecture](../../ARCHITECTURE.md)
+
+
+## Reimbursement workspace
+
+Review the claim amount, receipts, policy and approval stages together.
+
+![Reimbursement detail](reimbursement-detail.png)

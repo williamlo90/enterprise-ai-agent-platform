@@ -16,7 +16,8 @@ def render(config):
  obj('ConfigMap','private-proxy',data={name:(root/'nginx'/name).read_text() for name in ('private-platform.conf','private-reference.conf')})
  obj('ConfigMap','worker-kubeconfig',data={'config':json.dumps({'apiVersion':'v1','kind':'Config','clusters':[{'name':'cluster','cluster':{'server':'https://kubernetes.default.svc','certificate-authority':'/var/run/secrets/kubernetes.io/serviceaccount/ca.crt'}}],'users':[{'name':'worker','user':{'tokenFile':'/var/run/secrets/kubernetes.io/serviceaccount/token'}}],'contexts':[{'name':'current','context':{'cluster':'cluster','user':'worker','namespace':'enterprise-ai-parser'}}],'current-context':'current'})})
  for name in ('platform','reference','worker'):
-  obj('ServiceAccount',name,metadata={'name':name,'namespace':ns,'annotations':{'eks.amazonaws.com/role-arn':config[name+'_role_arn']}})
+  annotations={} if config.get('identity_mode')=='pod-identity' else {'eks.amazonaws.com/role-arn':config[name+'_role_arn']}
+  obj('ServiceAccount',name,metadata={'name':name,'namespace':ns,'annotations':annotations})
  security={'allowPrivilegeEscalation':False,'readOnlyRootFilesystem':True,'capabilities':{'drop':['ALL']}}
  pod_security={'runAsNonRoot':True,'runAsUser':65532,'runAsGroup':65532,'fsGroup':65532,'seccompProfile':{'type':'RuntimeDefault'}}
  for name,image,port in [('platform','api',8000),('reference','reference',8010),('worker','worker',None),('web','web',8080)]:
@@ -27,6 +28,12 @@ def render(config):
    container['env']=[{'name':'EAI_INTERNAL_CA_FILE','value':'/etc/eai/ca/ca.crt'}]
    volumes.append({'name':'ca','secret':{'secretName':'eai-private-ca'}});mounts.append({'name':'ca','mountPath':'/etc/eai/ca','readOnly':True})
   containers=[container]
+  if name=='platform':
+   containers.append({'name':'internal-api','image':container['image'],'command':['python','-m','enterprise_ai_platform.internal_api'],
+    'securityContext':security,'resources':{'requests':{'cpu':'100m','memory':'256Mi'},'limits':{'cpu':'1','memory':'768Mi'}},
+    'envFrom':container['envFrom'],'env':[{'name':'APP_PORT','value':'8001'},{'name':'EAI_INTERNAL_CA_FILE','value':'/etc/eai/ca/ca.crt'}],
+    'volumeMounts':mounts.copy(),'ports':[{'containerPort':8001}],
+    'readinessProbe':{'httpGet':{'path':'/health/ready','port':8001},'periodSeconds':5,'failureThreshold':3}})
   if port:
    container['ports']=[{'containerPort':port}]
    health='/healthz' if name=='web' else '/health/live';ready='/healthz' if name=='web' else '/health/ready'
@@ -47,7 +54,12 @@ def render(config):
   if name=='worker':spec['strategy']={'type':'Recreate'}
   obj('Deployment',name,spec)
   if name in ('platform','reference'):obj('Service',name+'-api',{'selector':{'app':name},'ports':[{'port':443,'targetPort':8443}]})
- obj('Service','web',{'type':'LoadBalancer','selector':{'app':'web'},'ports':[{'name':'https','port':443,'targetPort':8080}]},metadata={'name':'web','namespace':ns,'annotations':{'service.beta.kubernetes.io/aws-load-balancer-type':'external','service.beta.kubernetes.io/aws-load-balancer-nlb-target-type':'ip','service.beta.kubernetes.io/aws-load-balancer-scheme':'internet-facing','service.beta.kubernetes.io/aws-load-balancer-ssl-cert':config['certificate_arn'],'service.beta.kubernetes.io/aws-load-balancer-ssl-ports':'443'}})
+ if config.get('edge_mode')=='cloudfront-vpc':
+  # A stack-owned internal NLB forwards to this fixed node port. CloudFront
+  # supplies the browser's HTTPS endpoint; no public node listener is required.
+  obj('Service','web',{'type':'NodePort','selector':{'app':'web'},'ports':[{'name':'http','port':80,'targetPort':8080,'nodePort':32080}]})
+ else:
+  obj('Service','web',{'type':'LoadBalancer','selector':{'app':'web'},'ports':[{'name':'https','port':443,'targetPort':8080}]},metadata={'name':'web','namespace':ns,'annotations':{'service.beta.kubernetes.io/aws-load-balancer-type':'external','service.beta.kubernetes.io/aws-load-balancer-nlb-target-type':'ip','service.beta.kubernetes.io/aws-load-balancer-scheme':'internet-facing','service.beta.kubernetes.io/aws-load-balancer-ssl-cert':config['certificate_arn'],'service.beta.kubernetes.io/aws-load-balancer-ssl-ports':'443'}})
  # Network isolation, disruption budgets and parser admission are separate static
  # resources rendered from the same reviewed, nonsecret target.
  for name in ('platform','reference','web'):

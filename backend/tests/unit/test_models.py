@@ -89,6 +89,16 @@ def test_embedding_fixed_dimension_no_silent_truncation_and_no_invented_usage():
     assert request['modelId']==EMBED_MODEL and body=={'texts':['fictional'],'input_type':'search_document','truncate':'NONE','embedding_types':['float']}
 
 
+@pytest.mark.parametrize('separator',['\n','\r\n','\r'])
+def test_multiline_policy_embedding_accepts_cohere_line_break_normalization(separator):
+    text='Travel policy'+separator+'Submit within seven days.'
+    echo='Travel policy Submit within seven days.'
+    c=Client(embedding_response({'texts':[echo],'embeddings':[[1.0]+[0.0]*(DIMENSIONS-1)]}))
+    result=adapter(c).embed([text],input_type='search_document')
+    assert len(result.vectors[0])==DIMENSIONS
+    assert json.loads(c.calls[-1][1]['body'])['texts']==[echo]
+
+
 @pytest.mark.parametrize('value',[
     {'embeddings':[[1.0]*1023]}, {'embeddings':[[1.0]*1025]}, {'embeddings':[[0.0]*1024]},
     {'embeddings':[[True]+[1.0]*1023]}, {'embeddings':[[float('nan')]+[1.0]*1023]},
