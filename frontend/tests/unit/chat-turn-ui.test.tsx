@@ -39,7 +39,7 @@ it('requires actual matching current-run history even beyond the first20 message
 });
 it('does not present an older answer as the result of a completed run whose output is missing',async()=>{
   setup(async path=>path.endsWith('/workflow')?json({error:{code:'not_found'}},404,binding):path.endsWith('/me')?json(fixture()):path.includes('/runs/')?json({id:r,conversation_id:c,state:'completed',version:2},200,binding):json({conversation:{...conversation,active_run_id:r},messages:[{...answer,run_id:m,text:'Jawaban lama'}],next_after:null},200,binding));
-  await screen.findByRole('heading',{name:'Hasil terbaru belum dapat dimuat'});expect(screen.queryByText('Jawaban lama')).toBeNull();expect((screen.getByRole('button',{name:'Kirim pertanyaan'}) as HTMLButtonElement).disabled).toBe(true);
+  await screen.findByRole('heading',{name:'Hasil terbaru belum dapat dimuat'});expect(screen.getByText('Jawaban lama')).toBeTruthy();expect((screen.getByRole('button',{name:'Kirim pertanyaan'}) as HTMLButtonElement).disabled).toBe(true);
 });
 it('renders output kinds with human guidance instead of treating insufficient evidence as an outage',async()=>{
   const messages=[{...answer,output_kind:'insufficient_evidence',text:'Tidak ada bukti yang cukup'},{...answer,id:r,sequence:3,output_kind:'source_conflict',text:'Sumber berbeda'},{...answer,id:m,sequence:4,output_kind:'service_unavailable',text:'Layanan gagal'}];
@@ -79,6 +79,22 @@ it('masks a retry snapshot while its authoritative full-page refresh is held',as
     if(phase==='fail')return json({error:{code:'unavailable',message:'controlled',retryable:true,request_id:m}},503);
     if(phase==='retry'){phase='held';return json({conversation:{...conversation,active_run_id:m},messages:[cited],next_after:2},200,binding);}
     if(phase==='held'){held++;return new Promise(()=>{});}
-    return json({conversation:{...conversation,active_run_id:m},messages:[cited],next_after:2},200,binding);
+    return json({conversation:{...conversation,active_run_id:m},messages:[cited],next_after:null},200,binding);
   });const user=userEvent.setup();await user.click(await screen.findByRole('button',{name:'Buka sumber S1'}));await screen.findByText(sourceChunk.text);phase='fail';await user.click(screen.getByRole('button',{name:'Kembali ke posisi sebelumnya'}));await screen.findByRole('heading',{name:'Akses percakapan belum terverifikasi'});await screen.findByRole('heading',{name:'Data belum dapat dimuat'});phase='retry';await user.click(screen.getByRole('button',{name:'Periksa akses percakapan'}));await waitFor(()=>expect(held).toBeGreaterThan(0));await waitFor(()=>expect(screen.queryByText('Jawaban terbaru')).toBeNull());expect(screen.queryByRole('button',{name:'Pesan berikutnya'})).toBeNull();
+});
+
+it('keeps the first turn mounted above the second question and answer',async()=>{
+  let admitted=false;let release:(()=>void)|undefined;
+  setup(async(path,init)=>{
+    if(path.endsWith('/me'))return json(fixture());
+    if(path.endsWith('/workflow'))return json({error:{code:'not_found'}},404,binding);
+    if(init.method==='POST'){admitted=true;return json({conversation_id:c,client_message_id:JSON.parse(init.body as string).client_message_id,message_id:m,sequence:3,run_id:r,run_state:'running',conversation_version:4},202,binding);}
+    if(path.includes('/runs/')){await new Promise<void>(resolve=>{release=resolve;});return json({id:r,conversation_id:c,state:'completed',version:2},200,binding);}
+    return json({conversation:{...conversation,active_run_id:admitted&&!release?r:null},messages:[{...human,id:'10000000-0000-4000-8000-000000000050',run_id:null,text:'Policy pasal 1 ayat 2 apa?'},{...answer,run_id:null,text:'Jawaban ayat dua'},...(admitted?[{...human,sequence:3,text:'Kalau ayat 3?'},{...answer,id:'10000000-0000-4000-8000-000000000051',sequence:4,text:'Jawaban ayat tiga'}]:[])],next_after:null},200,binding);
+  });
+  const user=userEvent.setup();const first=await screen.findByText('Jawaban ayat dua');
+  await user.type(screen.getByLabelText('Pertanyaan Anda'),'Kalau ayat 3?');await user.click(screen.getByRole('button',{name:'Kirim pertanyaan'}));
+  await screen.findByText('Jawaban ayat tiga');expect(screen.getByText('Jawaban ayat dua')).toBe(first);
+  expect(screen.getByText('Policy pasal 1 ayat 2 apa?')).toBeTruthy();expect(screen.getByText('Kalau ayat 3?')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Pesan sebelumnya'})).toBeNull();release?.();
 });

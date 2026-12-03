@@ -51,3 +51,15 @@ export async function lastHistoryPage(first:ChatHistory,read:(after:number)=>Pro
   if(data.next_after!==null)throw new ApiFailure('unavailable');
   return {after,data};
 }
+
+// Publish one fully revalidated transcript. Never combine fresh pages with a
+// cached page whose source permissions may have changed in the meantime.
+export async function completeHistory(read:(after:number)=>Promise<ChatHistory>):Promise<ChatHistory> {
+  let data=await read(0);const messages=[...data.messages];const ids=new Set(messages.map(m=>m.id));
+  for(let page=1;page<10&&data.next_after!==null;page++){
+    const after=data.next_after;data=await read(after);
+    for(const message of data.messages){if(ids.has(message.id))throw new ApiFailure('malformed');ids.add(message.id);messages.push(message);}
+  }
+  if(data.next_after!==null)throw new ApiFailure('unavailable');
+  return {...data,messages,next_after:null};
+}

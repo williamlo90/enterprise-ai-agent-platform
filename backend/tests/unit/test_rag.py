@@ -7,6 +7,12 @@ from enterprise_ai_platform.modules.rag.domain import Context,RagFailure,context
 
 from enterprise_ai_platform.modules.rag.service import sources
 
+def test_followup_keeps_current_question_and_bounds_previous_topic():
+    from enterprise_ai_platform.modules.rag.service import followup_question
+    assert followup_question('Kalau ayat 3?','Policy pasal 1 ayat 2 apa?')=='Previous: Policy pasal 1 ayat 2 apa?\nCurrent: Kalau ayat 3?'
+    assert followup_question('Pertanyaan terbaru','x'*200)=='Pertanyaan terbaru'
+    assert followup_question('Pertanyaan terbaru','あ'*140)=='Pertanyaan terbaru'
+
 def hit(text='Travel claims must be submitted within 7 calendar days after returning.',**values):
     return dict(version_id=str(uuid4()),version_no=1,index_generation=1,access_revision=1,chunk_no=0,page=1,start=0,text=text,text_digest=sha(text),**values)
 

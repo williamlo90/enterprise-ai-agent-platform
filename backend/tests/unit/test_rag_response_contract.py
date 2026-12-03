@@ -88,8 +88,8 @@ def test_bounded_multisource_multibyte_request_fits_existing_pre_sdk_byte_guard(
     ('insufficient_evidence',[],'insufficient_evidence'),
     ('answer',[dict(id='S1',quote='Laptop budget is SGD800.')],'answer'),
     ('source_conflict',[dict(id='S1',quote='Laptop budget is SGD800.'),dict(id='S2',quote='Laptop budget is SGD900.')],'source_conflict'),
-    ('clarification',[dict(id='S1',quote='Laptop budget is SGD800.')],'service_unavailable'),
-    ('insufficient_evidence',[dict(id='S1',quote='Laptop budget is SGD800.')],'service_unavailable'),
+    ('clarification',[dict(id='S1',quote='Laptop budget is SGD800.')],'clarification'),
+    ('insufficient_evidence',[dict(id='S1',quote='Laptop budget is SGD800.')],'insufficient_evidence'),
     ('answer',[dict(id='S2',quote='Laptop budget is SGD800.')],'service_unavailable'),
 ])
 def test_composed_generate_preserves_authority_settlement_and_strict_publication_shape(kind,citations,expected):
@@ -155,3 +155,19 @@ def test_composition_checkpoint_metadata_matches_selected_protocol(version,monke
     turn=asyncio.run(build_rag_turn(None,jobs,claim,model_factory=None,prompt_version=version))
     assert turn.prompt_version==version and repo.binding['epoch']==5
     assert saver.start.await_args.kwargs['prompt_version']==version
+
+@pytest.mark.parametrize('kind',['clarification','insufficient_evidence'])
+def test_abstention_discards_unused_citations_without_publishing_or_mutating_model_prose(kind):
+    value=dict(kind=kind,citations=[dict(id='S1',quote='An unsupported statement. Another sentence.')])
+    sdk=Mock();sdk.converse.return_value=response(value)
+    ctx=context('Currency conversion allowed?','en',[hit('Receipts are required.')],prompt_version=CANDIDATE_PROMPT_VERSION)
+    reply=NovaChat(sdk,Mock()).chat([Message('user',ctx.prompt,response_contract=ResponseContract.EVIDENCE_SELECTION)])
+    assert parse_proposal(reply.text,ctx)==dict(kind=kind,citations=[])
+    assert value['citations'][0]['quote']=='An unsupported statement. Another sentence.'
+
+@pytest.mark.parametrize('quote',['Not in this policy.','Receipts are required. Currency conversion is allowed.'])
+def test_asserted_answer_evidence_is_not_repaired_or_downgraded(quote):
+    sdk=Mock();sdk.converse.return_value=response(dict(kind='answer',citations=[dict(id='S1',quote=quote)]))
+    ctx=context('Currency conversion allowed?','en',[hit('Receipts are required.')],prompt_version=CANDIDATE_PROMPT_VERSION)
+    reply=NovaChat(sdk,Mock()).chat([Message('user',ctx.prompt,response_contract=ResponseContract.EVIDENCE_SELECTION)])
+    with pytest.raises(RagFailure):parse_proposal(reply.text,ctx)

@@ -1,4 +1,4 @@
-"""Bounded single-turn retrieval/selection. The model cannot produce free claims."""
+"""Bounded retrieval/selection with owner-scoped follow-up topics."""
 import asyncio
 import math
 import time
@@ -12,6 +12,10 @@ from enterprise_ai_platform.modules.jobs.ports import Lease
 from enterprise_ai_platform.modules.conversations.ports import SourceRef
 
 def sources(hits):return tuple(dict.fromkeys(SourceRef('platform','document_version',v['version_id'],str(v['version_no']),'read',str(v['access_revision']),v['page'],v['chunk_no']) for v in hits))
+
+def followup_question(current,previous):
+    value='Previous: '+previous+'\nCurrent: '+current
+    return value if len(value)<=200 and len(value.encode('utf-8'))<=400 else current
 
 async def drain_tasks(tasks):
     """Keep cleanup owned and awaitable even through repeated caller cancellation."""
@@ -78,6 +82,10 @@ class RagTurn:
         row=await self.repository.call('input',{})
         self.language=row['language'];self.question=row['question']
         if row.get('prior_question'):self.question=row['prior_question']+' '+self.question
+        elif row.get('previous_question'):
+            # Only owner-scoped human turns establish the topic. Current source
+            # retrieval and citation verification remain the evidence boundary.
+            self.question=followup_question(self.question,row['previous_question'])
         if row.get('clarification_rounds',0)>=3:
             self.ctx=Context('',(),sha('empty'));self.buffer=render(dict(kind='insufficient_evidence',citations=[]),self.ctx,self.language);return
         if len(self.question)>200 or len(self.question.encode('utf-8'))>400:

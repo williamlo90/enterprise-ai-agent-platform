@@ -20,8 +20,7 @@ import {useChatDraft} from './use-chat-draft';
 import {ConversationEntry} from './AssistedComposer';
 import {WorkflowResult} from './WorkflowResult';
 import {RunDiagnostics} from './RunDiagnostics';
-import {retryDeadline} from './diagnostics-api';
-import {chatHistoryDecoder,lastHistoryPage} from './turn-api';
+import {chatHistoryDecoder,completeHistory} from './turn-api';
 import type {Run,ChatHistory} from './turn-api';
 
 function usePendingBody(resource:string) {
@@ -91,45 +90,25 @@ function RenameConversation({conversation,refresh}:{conversation:Conversation;re
 
 export function ConversationPage({id}:{id:string}) {return <ChatDrafts><ConversationDetail id={id}/></ChatDrafts>;}
 function ConversationDetail({id}:{id:string}) {
-  const c=useCopy();const {api,stamp}=useWorkspace();const [cursors,setCursors]=useState<number[]>([]);const after=cursors.at(-1)??0;
-  const decode=useMemo(()=>chatHistoryDecoder(id,after),[id,after]);
-  const path='/api/v1/conversations/'+id+'/messages?after='+after+'&limit=20';
-  const result=useLiveHistory(path,decode);const [tracked,setTracked]=useState<string>();const [outcome,setOutcome]=useState<Run>();const [resolving,setResolving]=useState(false);const [missing,setMissing]=useState(false);
+  const c=useCopy();const {api,stamp}=useWorkspace();
+  const decode=useMemo(()=>chatHistoryDecoder(id,0),[id]);
+  const path='/api/v1/conversations/'+id+'/messages?after=0&limit=20';
+  const load=useCallback((signal?:AbortSignal)=>completeHistory(after=>api.resourceRead({path:'/api/v1/conversations/'+id+'/messages?after='+after+'&limit=20',decode:chatHistoryDecoder(id,after)},stamp,signal)),[api,stamp,id]);
+  const result=useLiveHistory(path,decode,load);const [tracked,setTracked]=useState<string>();const [outcome,setOutcome]=useState<Run>();const [resolving,setResolving]=useState(false);const [missing,setMissing]=useState(false);
   const [validated,setValidated]=useState<{identity:string;data:ChatHistory}>();
   const history=result.data===undefined?undefined:validated?.identity===result.identity?validated.data:result.data;
-  const assistedRuns=useRef(new Set<string>());const [assistedRevision,setAssistedRevision]=useState(0);const entryStarted=useRef(false);const [entryError,setEntryError]=useState<ApiFailure>();const [entryUntil,setEntryUntil]=useState(0);
-  useEffect(()=>{if(entryUntil){const timer=setTimeout(()=>setEntryUntil(0),Math.max(0,entryUntil-Date.now()));return()=>clearTimeout(timer);}},[entryUntil]);
+  const assistedRuns=useRef(new Set<string>());const [assistedRevision,setAssistedRevision]=useState(0);
   const [returnChecking,setReturnChecking]=useState(false);const [returnFailed,setReturnFailed]=useState(false);
   const [anchor,setAnchor]=useState<{message:string;reference:SourceReference}>();
   const detail=useRef<HTMLDivElement>(null);const settled=useRef(new Set<string>());const pendingRead=useRef<AbortController|undefined>(undefined);
   useEffect(()=>()=>pendingRead.current?.abort(),[]);
-  const refreshHistory=result.refresh;
-  const discoverLatest=useCallback(async(first:ChatHistory)=>{
-    pendingRead.current?.abort();const controller=new AbortController();pendingRead.current=controller;
-    await Promise.resolve();if(controller.signal.aborted)return;setResolving(true);setEntryError(undefined);
-    try{
-      const latest=await lastHistoryPage(first,after=>api.resourceRead({path:'/api/v1/conversations/'+id+'/messages?after='+after+'&limit=20',decode:chatHistoryDecoder(id,after)},stamp,controller.signal));
-      if(!controller.signal.aborted){setCursors([latest.after]);refreshHistory();}
-    }catch(error){if(!controller.signal.aborted){const failure=error instanceof ApiFailure?error:new ApiFailure('unavailable');setEntryError(failure);setEntryUntil(retryDeadline(failure));}}
-    finally{if(!controller.signal.aborted)setResolving(false);}
-  },[api,stamp,id,refreshHistory]);
-  useEffect(()=>{
-    const first=result.data;if(entryStarted.current||!first)return;let active=true;
-    queueMicrotask(()=>{if(!active||entryStarted.current)return;entryStarted.current=true;if(first.next_after!==null&&!first.conversation.active_run_id)void discoverLatest(first);});
-    return()=>{active=false;};
-  },[result.data,discoverLatest]);
   async function terminal(run:Run,force=false,clear?:()=>void){
     const key=run.id+':'+run.version;if(!force&&settled.current.has(key))return;settled.current.add(key);clear?.();setTracked(run.id);setOutcome(run);
     if(run.state!=='completed'||assistedRuns.current.has(run.id)){result.refresh();return;}
     pendingRead.current?.abort();const controller=new AbortController();pendingRead.current=controller;setResolving(true);setMissing(false);
     try{
-      let cursor=0;let found=false;
-      for(let page=0;page<10;page++){
-        const next=await api.resourceRead({path:'/api/v1/conversations/'+id+'/messages?after='+cursor+'&limit=20',decode:chatHistoryDecoder(id,cursor)},stamp,controller.signal);
-        if(next.messages.some(m=>m.run_id===run.id&&m.author_kind==='model')){if(!controller.signal.aborted){setCursors([cursor]);result.refresh();}found=true;break;}
-        if(next.next_after===null)break;cursor=next.next_after;
-      }
-      if(!controller.signal.aborted&&!found)setMissing(true);
+      const current=await load(controller.signal);
+      if(!controller.signal.aborted){setMissing(!current.messages.some(m=>m.run_id===run.id&&m.author_kind==='model'));result.refresh();}
     }catch{if(!controller.signal.aborted)setMissing(true);}
     finally{if(!controller.signal.aborted)setResolving(false);}
   }
@@ -138,7 +117,7 @@ function ConversationDetail({id}:{id:string}) {
     if(!anchor)return false;
     setReturnChecking(true);setReturnFailed(false);
     try{
-      const current=await api.resourceRead({path,decode},stamp);
+      const current=await load();
       const allowed=current.messages.some(m=>m.id===anchor.message&&!m.redacted&&m.citations.some(ref=>ref.version_id===anchor.reference.version_id&&ref.label===anchor.reference.label&&ref.text_digest===anchor.reference.text_digest&&ref.quote===anchor.reference.quote&&ref.page===anchor.reference.page&&ref.chunk_no===anchor.reference.chunk_no&&ref.version_no===anchor.reference.version_no));
       if(allowed){setValidated({identity:result.identity,data:current});if(!result.data)result.refresh();}else result.refresh();return allowed;
     }catch{setReturnFailed(true);result.refresh();return false;}
@@ -146,7 +125,6 @@ function ConversationDetail({id}:{id:string}) {
   };
   const workflowRun=history?.conversation.active_run_id??tracked??history?.messages.filter(m=>m.run_id).at(-1)?.run_id??undefined;
   return <SourceWorkspace refreshKey={result.cycle} suspended={!history||result.masked} verifyReturn={verifyReturn} resolveReturnTrigger={()=>anchor?detail.current?.querySelector<HTMLElement>('[data-message-id="'+anchor.message+'"] [data-source-label="'+anchor.reference.label+'"]')??null:null} onUnavailable={result.refresh} onReturnStart={()=>{setReturnChecking(true);setReturnFailed(false);}} onReturnError={()=>{setReturnFailed(true);result.refresh();}} onReturnEnd={()=>setReturnChecking(false)}>{(open,clear)=><div ref={detail} className="conversation-detail"><Link to="/chat">{c('Kembali ke percakapan','Back to conversations')}</Link><ResourceState {...result} retry={result.refresh} retryBlocked={result.retryBlocked}/>
-    {entryError&&<ResourceState loading={false} error={entryError} retryBlocked={!!entryUntil} retry={()=>{if(result.data&&!entryUntil)void discoverLatest(result.data);}}/>}
     {returnChecking&&<StatusMessage kind="loading" title={c('Memeriksa akses percakapan','Checking conversation access')}/>}
     {returnFailed&&<StatusMessage kind="error" title={c('Akses percakapan belum terverifikasi','Conversation access has not been verified')}><p>{c('Isi dan penilaian disembunyikan sampai akses dapat diperiksa.','Content and feedback remain hidden until access can be checked.')}</p><Button onClick={()=>{void verifyReturn();}}>{c('Periksa akses percakapan','Check conversation access')}</Button></StatusMessage>}
     {history&&<><div className="page-heading"><h1 className="conversation-label">{history.conversation.label_source==='first_question'?c('Percakapan kebijakan','Policy conversation'):history.conversation.label??c('Percakapan baru','New conversation')}</h1><p>{c('Bahasa percakapan: ','Conversation language: ')}{languageName(history.conversation.language)}</p></div>
@@ -154,13 +132,12 @@ function ConversationDetail({id}:{id:string}) {
       {(history.conversation.active_run_id??(!outcome?tracked:undefined))&&<RunMonitor id={(history.conversation.active_run_id??tracked)!} conversation={id} onTerminal={run=>{void terminal(run,false,clear);}}/>}
       {resolving&&<StatusMessage kind="loading" title={c('Memuat hasil terbaru','Loading latest result')}/>}
       {missing&&<StatusMessage kind="error" title={c('Hasil terbaru belum dapat dimuat','Latest result could not be loaded')}><p>{c('Proses telah selesai, tetapi hasilnya belum terverifikasi. Tidak ada pertanyaan baru yang dikirim.','Processing has finished, but its result has not been verified. No new question was sent.')}</p><Button onClick={()=>{if(outcome)void terminal(outcome,true);}}>{c('Periksa hasil terbaru','Check latest result')}</Button></StatusMessage>}
-      <section aria-label={c('Pesan tersimpan','Saved messages')}>{!missing&&!resolving&&!returnFailed&&!entryError&&<div hidden={returnChecking||result.masked}>{history.messages.length===0?<div className="chat-welcome"><h2>{c('Tanyakan kebijakan perusahaan','Ask about company policy')}</h2><p>{c('Mulai dengan satu pertanyaan. Jawaban disertai sumber yang bisa Anda periksa.','Start with a question. Answers include sources you can review.')}</p></div>:<ChatMessages messages={history.messages} refresh={()=>{clear();result.refresh();}} open={(ref,trigger)=>{const message=history!.messages.find(m=>m.citations.some(item=>item===ref));if(message)setAnchor({message:message.id,reference:ref});open(ref,trigger);}}/>}</div>}
-        {(cursors.length>0||history.next_after!==null)&&<nav className="workspace-actions" aria-label={c('Halaman pesan','Message pages')}><Button disabled={!cursors.length} onClick={()=>{pendingRead.current?.abort();setResolving(false);setEntryError(undefined);setEntryUntil(0);clear();setCursors(cursors.slice(0,-1));}}>{c('Pesan sebelumnya','Previous messages')}</Button><Button disabled={!history.next_after} onClick={()=>{if(history?.next_after){pendingRead.current?.abort();setResolving(false);setEntryError(undefined);setEntryUntil(0);clear();setCursors([...cursors,history.next_after]);}}}>{c('Pesan berikutnya','Next messages')}</Button></nav>}
+      <section aria-label={c('Pesan tersimpan','Saved messages')}>{!returnFailed&&<div hidden={returnChecking||result.masked}>{history.messages.length===0?<div className="chat-welcome"><h2>{c('Tanyakan kebijakan perusahaan','Ask about company policy')}</h2><p>{c('Mulai dengan satu pertanyaan. Jawaban disertai sumber yang bisa Anda periksa.','Start with a question. Answers include sources you can review.')}</p></div>:<ChatMessages messages={history.messages} refresh={()=>{clear();result.refresh();}} open={(ref,trigger)=>{const message=history!.messages.find(m=>m.citations.some(item=>item===ref));if(message)setAnchor({message:message.id,reference:ref});open(ref,trigger);}}/>}</div>}
       </section>
     </>}
     {(history?.conversation.active_run_id??tracked??history?.messages.filter(m=>m.run_id).at(-1)?.run_id)&&<RunDiagnostics key={history?.conversation.active_run_id??tracked??history?.messages.filter(m=>m.run_id).at(-1)?.run_id} id={(history?.conversation.active_run_id??tracked??history?.messages.filter(m=>m.run_id).at(-1)?.run_id)!} blocked={!history||result.masked} recovered={()=>{setOutcome(undefined);setTracked(undefined);result.refresh();}}/>}
     {history&&!result.masked&&!returnChecking&&!returnFailed&&workflowRun&&<WorkflowResult key={'workflow:'+workflowRun!} id={workflowRun!} conversation={id} known={assistedRuns.current.has(workflowRun!)} cycle={result.cycle+assistedRevision} onKnown={recognizeWorkflow} onResume={()=>{setTracked(workflowRun);setOutcome(undefined);result.refresh();}}/>}
-    <ConversationEntry id={id} blocked={!history||result.masked||!!history.conversation.active_run_id||resolving||missing||!!entryError||returnChecking||returnFailed||!!tracked&&!outcome} accepted={(run,sequence,assisted)=>{if(assisted)recognizeWorkflow(run);clear();setTracked(run);setOutcome(undefined);setCursors([Math.max(0,sequence-1)]);result.refresh();}}/>
+    <ConversationEntry id={id} blocked={!history||result.masked||!!history.conversation.active_run_id||resolving||missing||returnChecking||returnFailed||!!tracked&&!outcome} accepted={(run,_sequence,assisted)=>{if(assisted)recognizeWorkflow(run);clear();setTracked(run);setOutcome(undefined);result.refresh();}}/>
 
   </div>}</SourceWorkspace>;
 }
