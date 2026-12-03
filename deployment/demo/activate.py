@@ -39,17 +39,22 @@ def main():
         for path in sorted((ROOT/folder).rglob('*')):
             if path.is_file() and path.suffix in ('.py','.conf'):
                 source.update(path.relative_to(ROOT).as_posix().encode()+path.read_bytes())
-    tag = source.hexdigest()
     parser = None
+    images = []
     for component in ['api','reference','worker','web','parser']:
         repo = s['name']+'/eai-'+component
         image = ecr.batch_get_image(repositoryName=repo, imageIds=[{'imageTag':s.get('image_tags',{}).get(component,'interview')}])['images'][0]
+        source.update(image['imageId']['imageDigest'].encode())
+        images.append((repo,image))
+        if component == 'parser':
+            parser = image['imageId']['imageDigest']
+    # Image content participates in release identity, including frontend-only updates.
+    tag = source.hexdigest()
+    for repo,image in images:
         try:
             ecr.put_image(repositoryName=repo, imageTag=tag, imageManifest=image['imageManifest'])
         except ecr.exceptions.ImageAlreadyExistsException:
             pass
-        if component == 'parser':
-            parser = image['imageId']['imageDigest']
     cf = aws.client('cloudformation')
     resources = {x['LogicalResourceId']:x.get('PhysicalResourceId') for x in cf.list_stack_resources(StackName=s['name'])['StackResourceSummaries']}
     ec2 = aws.client('ec2')

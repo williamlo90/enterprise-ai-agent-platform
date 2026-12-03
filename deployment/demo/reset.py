@@ -26,7 +26,7 @@ def read(name):
 
 def command(*args):
     result=subprocess.run(args,cwd=ROOT,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    if result.returncode:raise RuntimeError('Demo operator step failed: '+Path(args[0]).name)
+    if result.returncode:raise RuntimeError('Demo operator step failed: '+Path(args[1] if len(args)>1 and args[1].endswith('.py') else args[0]).name)
 
 
 async def check_clean():
@@ -114,5 +114,5 @@ if __name__=='__main__':
     logging.disable(logging.CRITICAL)
     try:main()
     except Exception as error:
-        print(json.dumps({'status':'held','error_type':type(error).__name__}),flush=True)
+        print(json.dumps({'status':'held','error_type':type(error).__name__,**({'step':str(error)} if isinstance(error,RuntimeError) else {})}),flush=True)
         raise SystemExit(1) from None
