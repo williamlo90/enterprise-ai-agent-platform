@@ -49,6 +49,7 @@ async def database():
     base = parse_target(settings.database_url.get_secret_value())
     direct = parse_target(settings.database_direct_url.get_secret_value(), direct=True)
     verify_same_database(base, direct)
+    baseline=json.loads((OUT/'baseline.json').read_text()) if (OUT/'baseline.json').exists() else {}
     key = uuid4().hex
     state = dict(schema='db03_probe_'+key, reference_schema='ref01_probe_'+key, extension_schema='eai_vector_probe_'+key)
     save(state)
@@ -72,19 +73,21 @@ async def database():
     db = RuntimeDatabase(target, schema=state['schema'])
     async with direct_connection(direct) as admin:
         h = Harness(admin, db, state['schema'])
-        tenant = uuid4()
+        tenant = UUID(baseline['tenant']) if baseline else uuid4()
         state['tenant'] = str(tenant)
         state['people'] = []
         for index, label in enumerate(['employee', 'approver']):
-            person = uuid4()
+            previous=next((x for x in baseline.get('people',[]) if x['label']==label),{})
+            person = UUID(previous['person']) if previous else uuid4()
             grants = [RoleGrant('employee', 'tenant', str(tenant))]
             if index == 0:
                 grants += [RoleGrant('knowledge_manager', 'tenant', str(tenant)), RoleGrant('process_owner', 'process', 'reimbursement')]
             else:
                 grants += [RoleGrant('approver', 'process', 'reimbursement')]
-            member = await h.member(tenant, person, grants=tuple(grants))
+            member = await h.member(tenant, person, member=UUID(previous['member']) if previous else None, grants=tuple(grants))
             token, csrf = await h.session(tenant, person)
-            state['people'].append(dict(person=str(person), member=str(member), label=label, token=token, csrf=csrf))
+            state['people'].append(dict(person=str(person), member=str(member), label=label, token=token, csrf=csrf,
+                **({'password':previous['password']} if previous.get('password') else {})))
             save(state)
         await h.execute("UPDATE {s}.tenants SET name='Atlas Operations',slug='atlas-operations',timezone='Asia/Singapore' WHERE id=%s", (tenant,))
         await finish_database(state, h, tenant)
@@ -99,23 +102,23 @@ async def finish_database(state, h, tenant):
     state['worker_id'] = str(uuid4())
     for capability, credential, ident in [('scheduler', state['scheduler'], str(uuid4())), ('executor', state['executor'], state['worker_id'])]:
         hashed = hashlib.sha256(('eai:job-caller:v1:'+credential).encode()).hexdigest()
-        await h.execute("INSERT INTO {s}.job_callers(id,credential_hash,capability,tenant_id,expires_at) VALUES(%s,%s,%s,%s,clock_timestamp()+interval '4 hours')", (ident, hashed, capability, tenant if capability == 'executor' else None))
+        await h.execute("INSERT INTO {s}.job_callers(id,credential_hash,capability,tenant_id,expires_at) VALUES(%s,%s,%s,%s,clock_timestamp()+interval '90 days')", (ident, hashed, capability, tenant if capability == 'executor' else None))
     state['service_credential'] = secrets.token_urlsafe(32)
     state['dispatch'] = secrets.token_urlsafe(32)
     state['recovery'] = secrets.token_urlsafe(32)
     credential_hash = hashlib.sha256(('eai:internal-caller:v1:'+state['service_credential']).encode()).hexdigest()
-    await h.execute("INSERT INTO {s}.internal_caller_credentials(id,caller_ref,credential_hash,audience,delegation_caller,allowed_actions,expires_at) VALUES(%s,'reimbursement',%s,'reference-reimbursement','platform-dispatcher',%s,clock_timestamp()+interval '4 hours')", (uuid4(), credential_hash, Jsonb(['trip.read','claim.read','operation.read','claim.submit','claim.information','claim.decide','workflow.read','trips.list'])))
+    await h.execute("INSERT INTO {s}.internal_caller_credentials(id,caller_ref,credential_hash,audience,delegation_caller,allowed_actions,expires_at) VALUES(%s,'reimbursement',%s,'reference-reimbursement','platform-dispatcher',%s,clock_timestamp()+interval '90 days')", (uuid4(), credential_hash, Jsonb(['trip.read','claim.read','operation.read','claim.submit','claim.information','claim.decide','workflow.read','trips.list'])))
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     jwk = {**jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key(), as_dict=True), 'alg':'RS256', 'use':'sig', 'kid':'current'}
     state['signing_pem'] = private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
-    await h.execute("INSERT INTO {s}.delegation_keys VALUES('enterprise-ai-platform','current',%s,true,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '4 hours')", (Jsonb(jwk),))
+    await h.execute("INSERT INTO {s}.delegation_keys VALUES('enterprise-ai-platform','current',%s,true,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '90 days')", (Jsonb(jwk),))
     terminal = ed25519.Ed25519PrivateKey.generate()
     state['terminal_private'] = terminal.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()).hex()
     receipt = secrets.token_bytes(32)
-    await h.execute("INSERT INTO {s}.receipt_receiver_keys VALUES(%s,'current',%s,true,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '4 hours')", (credential_hash, receipt))
+    await h.execute("INSERT INTO {s}.receipt_receiver_keys VALUES(%s,'current',%s,true,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '90 days')", (credential_hash, receipt))
     now = int(time.time())
-    state['receipt_security'] = json.dumps(dict(credential_hash=credential_hash, key_id='current', key_hex=receipt.hex(), not_before=now-60, not_after=now+14400,
-        terminal_keys={'current': dict(public_hex=terminal.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex(), not_before=now-60, not_after=now+14400, revoked=False)}))
+    state['receipt_security'] = json.dumps(dict(credential_hash=credential_hash, key_id='current', key_hex=receipt.hex(), not_before=now-60, not_after=now+90*86400,
+        terminal_keys={'current': dict(public_hex=terminal.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex(), not_before=now-60, not_after=now+90*86400, revoked=False)}))
     state['verifier_key'] = Fernet.generate_key().decode()
     state['ready'] = True
     save(state)
@@ -150,7 +153,7 @@ async def configure():
     async with direct_connection(direct) as admin:
         for person in state['people']:
             email = person['label']+'@atlas.example.com'
-            password = 'Demo!'+secrets.token_urlsafe(20)+'9aA'
+            password = person.get('password') or 'Demo!'+secrets.token_urlsafe(20)+'9aA'
             try:
                 cognito.admin_create_user(UserPoolId=pool, Username=email, MessageAction='SUPPRESS', UserAttributes=[{'Name':'email','Value':email},{'Name':'email_verified','Value':'true'}])
             except cognito.exceptions.UsernameExistsException:

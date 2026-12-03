@@ -19,6 +19,7 @@ REGION = 'ap-southeast-1'
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('action', choices=['prepare', 'up', 'status', 'down'])
+    p.add_argument('--keep-running', action='store_true', help='Disable scheduled teardown; stop only with down.')
     a = p.parse_args()
     aws = boto3.Session(region_name=REGION)
     cf = aws.client('cloudformation')
@@ -34,7 +35,9 @@ def main():
         with urlopen('https://checkip.amazonaws.com', timeout=15) as response:
             cidr = response.read().decode().strip()+'/32'
         values = {'RunName': name, 'KubernetesVersion': version, 'OperatorCidr': cidr, 'CloudFrontPrefixList': prefix, 'DisabledCachePolicy': cache, 'AllViewerPolicy': viewer}
-        state = dict(name=name, account=account, region=REGION, parameters=values, budget_usd=3, max_runtime_minutes=90)
+        state = dict(name=name, account=account, region=REGION, parameters=values,
+            budget_usd=None if a.keep_running else 3, max_runtime_minutes=None if a.keep_running else 90,
+            scenario_date=datetime.now(ZoneInfo('Asia/Jakarta')).date().isoformat())
         STATE.parent.mkdir(parents=True, exist_ok=True)
         STATE.write_text(json.dumps(state, indent=2))
         (STATE.parent/'stack.json').write_text(json.dumps(template()))
@@ -48,7 +51,8 @@ def main():
         if state.get('started'):
             raise SystemExit('This session has already been started')
         state['started'] = int(time.time())
-        state['expires'] = state['started']+90*60
+        minutes=state.get('max_runtime_minutes',90)
+        state['expires'] = state['started']+minutes*60 if minutes is not None else 0
         STATE.write_text(json.dumps(state, indent=2))
         control = control_template(name, state['account'], state['expires'])
         result = cf.create_stack(StackName=name+'-control', TemplateBody=json.dumps(control), Capabilities=['CAPABILITY_IAM'],

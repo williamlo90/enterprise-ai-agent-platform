@@ -14,7 +14,7 @@ from enterprise_ai_platform.infrastructure.database.connection import parse_targ
 from enterprise_ai_platform.infrastructure.database.roles import drop_probe_schema
 
 
-async def cleanup():
+async def cleanup(*,keep_vector=False):
     path=ROOT/'local/aws-demo/database.json'
     if not path.exists():return
     s=json.loads(path.read_text())
@@ -33,7 +33,7 @@ async def cleanup():
             await c.execute(sql.SQL('REVOKE CONNECT ON DATABASE {} FROM {}').format(sql.Identifier(db),sql.Identifier(s['reference_role'])))
             await c.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(s['reference_role'])))
     await drop_probe_schema(direct,s['schema'])
-    if s.get('owned_vector'):
+    if s.get('owned_vector') and not keep_vector:
         async with direct_connection(direct) as c:
             namespace=(await (await c.execute("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON e.extnamespace=n.oid WHERE e.extname='vector'")).fetchone())
             if namespace==(s['extension_schema'],):
@@ -46,4 +46,4 @@ async def cleanup():
 
 if __name__=='__main__':
     logging.disable(logging.CRITICAL)
-    with asyncio.Runner(loop_factory=database_loop_factory) as r:r.run(cleanup())
+    with asyncio.Runner(loop_factory=database_loop_factory) as r:r.run(cleanup(keep_vector='--keep-vector' in sys.argv))

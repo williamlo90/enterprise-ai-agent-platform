@@ -6,7 +6,8 @@ from botocore.exceptions import ClientError
 
 
 def handler(event, context):
-    if time.time() < int(os.environ['EXPIRES']) and not event.get('teardown'):
+    expires=int(os.environ.get('EXPIRES','0'))
+    if not event.get('teardown') and (expires==0 or time.time()<expires):
         return {'status': 'waiting'}
     name = os.environ['DEMO_STACK']
     cf = boto3.client('cloudformation')
@@ -51,7 +52,7 @@ def handler(event, context):
 
 def control_template(name, account, expires):
     sub = lambda x: {'Fn::Sub': x}
-    return {'AWSTemplateFormatVersion': '2010-09-09', 'Resources': {
+    template={'AWSTemplateFormatVersion': '2010-09-09', 'Resources': {
         'ExecutionRole': {'Type': 'AWS::IAM::Role', 'Properties': {
             'AssumeRolePolicyDocument': {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Principal': {'Service': 'cloudformation.amazonaws.com'}, 'Action': 'sts:AssumeRole'}]},
             'ManagedPolicyArns': ['arn:aws:iam::aws:policy/AdministratorAccess']}},
@@ -70,6 +71,10 @@ def control_template(name, account, expires):
         'Rule': {'Type': 'AWS::Events::Rule', 'Properties': {'ScheduleExpression': 'rate(5 minutes)', 'State': 'ENABLED', 'Targets': [{'Id': 'expiry', 'Arn': {'Fn::GetAtt': ['Watchdog', 'Arn']}}]}},
         'Invoke': {'Type': 'AWS::Lambda::Permission', 'Properties': {'Action': 'lambda:InvokeFunction', 'FunctionName': {'Ref': 'Watchdog'}, 'Principal': 'events.amazonaws.com', 'SourceArn': {'Fn::GetAtt': ['Rule', 'Arn']}}}
     }, 'Outputs': {'ExecutionRole': {'Value': {'Fn::GetAtt': ['ExecutionRole', 'Arn']}}}}
+    if not expires:
+        del template['Resources']['Rule']
+        del template['Resources']['Invoke']
+    return template
 
 
 from pathlib import Path

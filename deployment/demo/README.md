@@ -12,6 +12,10 @@ Employees review submissions; designated approvers make the approval decision.
 
 ## Start a session
 
+For access that stays online until the operator stops it, use
+`session.py prepare --keep-running` instead of `session.py prepare` below.
+This mode has no scheduled teardown.
+
 Use the repository Python environment with boto3, the AWS CLI, kubectl and Docker.
 Run the following from the repository root, with one build or validation at a
 time. Tests stay serial and use no more than two workers.
@@ -44,6 +48,22 @@ disabled CloudFront caching for application traffic and an AWS-side expiry
 watchdog. The watchdog starts cleanup after 90 minutes, including if the local
 operator process disconnects. Cost Explorer is delayed; track elapsed resource
 time alongside the billing console.
+
+`--keep-running` keeps the environment online until `session.py down` is called.
+The short-test budget and expiry apply to the default timed mode.
+
+## Restore the starting dataset
+
+Capture a clean baseline once after seeding with `python deployment/demo/reset.py
+--capture`. Restore it with `python deployment/demo/reset.py`, or open
+`deployment/demo/Reset-Demo.cmd` on Windows. The URL, account passwords, company,
+trip dates and scenario stay the same. Conversations, drafts, claims and their
+processing history return to their starting state. Sign in again after reset.
+
+The reset acts only on this session's isolated schemas and versioned upload
+prefix. Keep one operator validation running at a time; test files remain serial.
+
+See the [simple Indonesian scenario](SCENARIO_ID.md).
 
 ```powershell
 & backend/.venv/Scripts/python.exe deployment/demo/session.py down

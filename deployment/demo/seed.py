@@ -27,7 +27,7 @@ OUT = ROOT/'local/aws-demo'
 
 
 def receipt_pdf():
-    text = b'BT /F1 16 Tf 60 720 Td (ATLAS TRAVEL RECEIPT) Tj 0 -40 Td (Business travel transport - SGD 125.00 - Paid) Tj 0 -30 Td (Reference ATLAS-DEMO-001) Tj ET'
+    text = b'BT /F1 16 Tf 60 720 Td (BUKTI PERJALANAN KANTOR) Tj 0 -40 Td (Transportasi perjalanan kantor - SGD 125.00 - Lunas) Tj 0 -30 Td (Referensi ATLAS-001) Tj ET'
     objects = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
         b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
         b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', b'<< /Length '+str(len(text)).encode()+b' >>\nstream\n'+text+b'\nendstream']
@@ -43,6 +43,7 @@ def receipt_pdf():
 async def main():
     state = json.loads((OUT/'database.json').read_text())
     progress = json.loads((OUT/'seed.json').read_text()) if (OUT/'seed.json').exists() else {}
+    baseline=json.loads((OUT/'baseline.json').read_text()) if (OUT/'baseline.json').exists() else {}
     def save():
         (OUT/'seed.json').write_text(json.dumps(progress, indent=2))
     employee = state['people'][0]
@@ -71,10 +72,10 @@ async def main():
                     raise ValueError('Upload rejected: '+label)
                 await asyncio.sleep(3)
             raise ValueError('Inspection timeout: '+label)
-        policy_text = 'Travel and Expense Policy\nSubmit travel reimbursement within 7 days after the trip ends. Receipts are required for travel expenses. The reimbursement limit is SGD 500. Every submission requires approval by the designated approver. The assistant prepares drafts; the employee reviews and confirms the submission.'
+        policy_text = 'Bukti pengeluaran wajib dilampirkan. Batas reimbursement adalah SGD 500. Pengajuan dilakukan maksimal 7 hari setelah perjalanan selesai. Pengajuan memerlukan persetujuan approver.'
         fid = await upload('policy_file','knowledge',policy_text.encode(),'text/plain')
         if 'document' not in progress:
-            progress['document'] = await request('POST','/api/v1/knowledge/documents',json=dict(file_id=fid,key=str(uuid4()),title='Travel and Expense Policy',readers=[x['person'] for x in state['people']]))
+            progress['document'] = await request('POST','/api/v1/knowledge/documents',json=dict(file_id=fid,key=str(uuid4()),title='Kebijakan reimbursement',readers=[x['person'] for x in state['people']]))
             save()
         doc = progress['document']
         for _ in range(40):
@@ -86,7 +87,9 @@ async def main():
             raise ValueError('Policy ingestion timeout')
         if status['publication_state'] != 'published':
             await request('POST','/api/v1/knowledge/versions/'+doc['version_id']+'/publish',json=dict(expected_version=status['document_version'],key=str(uuid4())))
-        progress['receipt_id'] = await upload('receipt_file','receipt',receipt_pdf(),'application/pdf')
+        receipt=receipt_pdf()
+        (OUT/'bukti-perjalanan.pdf').write_bytes(receipt)
+        progress['receipt_id'] = await upload('receipt_file','receipt',receipt,'application/pdf')
         save()
     settings = load_settings(ROOT/'.env',require_file=True,settings_type=DatabaseProbeSettings)
     direct = parse_target(settings.database_direct_url.get_secret_value(),direct=True)
@@ -99,8 +102,8 @@ async def main():
             async def reference(q,args=()):
                 return await admin.execute(sql.SQL(q).format(s=sql.Identifier(state['reference_schema'])),args)
             if not progress.get('configured'):
-                tenant, actor, package_id = state['tenant'],employee['person'],str(uuid4())
-                day = datetime.now(ZoneInfo('Asia/Singapore')).date()
+                tenant, actor, package_id = state['tenant'],employee['person'],baseline.get('seed',{}).get('policy_id',str(uuid4()))
+                day = datetime.fromisoformat(json.loads((OUT/'session.json').read_text())['scenario_date']).date()
                 chunk = (await (await platform('SELECT content_digest FROM {s}.document_versions WHERE id=%s',(doc['version_id'],))).fetchone())[0]
                 content = dict(tenant_id=tenant,package_id=package_id,package_version=1,schema_version=1,valid_trip_end_from='2026-01-01',valid_trip_end_to=None,timezone='Asia/Singapore',
                     document_versions=[dict(document_id=doc['document_id'],version_id=doc['version_id'],content_digest=chunk)],
@@ -122,13 +125,13 @@ async def main():
                 body['digest'] = package_digest
                 package = Package(tenant,package_id,1,canonical_body(body))
                 now = int(time.time())
-                trip, item = str(uuid4()), str(uuid4())
+                trip, item = baseline.get('seed',{}).get('trip_id',str(uuid4())), baseline.get('seed',{}).get('item_id',str(uuid4()))
                 await reference('INSERT INTO {s}.tenant_registry VALUES(%s,%s,true) ON CONFLICT DO NOTHING',(tenant,hashlib.sha256(tenant.encode()).hexdigest()))
-                await reference("INSERT INTO {s}.trips VALUES(%s,%s,%s,%s,%s,'Business travel','completed')",(tenant,trip,actor,day-timedelta(days=2),day-timedelta(days=1)))
+                await reference("INSERT INTO {s}.trips VALUES(%s,%s,%s,%s,%s,'Perjalanan kantor','completed')",(tenant,trip,actor,day-timedelta(days=2),day-timedelta(days=1)))
                 await reference("INSERT INTO {s}.trip_expense_items VALUES(%s,%s,%s,%s,%s,'travel',12500,'SGD')",(tenant,item,trip,actor,day-timedelta(days=1)))
                 await reference('INSERT INTO {s}.service_policy_packages VALUES(%s,%s,1,%s,1,%s,%s,%s,NULL,%s,%s,%s)',(tenant,package_id,package.digest,Jsonb(body['rules']),Jsonb(body['document_versions']),body['valid_trip_end_from'],body['timezone'],package.canonical.decode(),now))
                 key = secrets.token_bytes(32)
-                await platform("INSERT INTO {s}.policy_receiver_keys(key_id,key_hash,not_before,not_after) VALUES('demo',%s,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '4 hours')",(key.hex(),))
+                await platform("INSERT INTO {s}.policy_receiver_keys(key_id,key_hash,not_before,not_after) VALUES('demo',%s,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '90 days')",(key.hex(),))
                 ack = dict(package_id=package_id,package_version=1,digest=package_digest,received_at=now,state='received')
                 material = dict(tenant_id=tenant,actor_id=actor,package_id=package_id,package_version=1,key=request['key'],operation_id=intent['operation_id'],expected_version=2,ack=ack)
                 await call('ack',{**request,'ack':ack,'settlement':{'key_id':'demo','proof':hmac.new(key,encoded(material),hashlib.sha256).hexdigest()}})

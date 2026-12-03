@@ -67,7 +67,7 @@ def main():
         config[name+'_role_arn'] = 'arn:aws:iam::'+s['account']+':role/'+resources[name.title()+'Role']
     manifest = render(config)
     if not (out/'tls/tls-manifest.json').exists():
-        run(sys.executable, 'deployment/private_tls.py', '--out', str(out/'tls'), '--days', '2')
+        run(sys.executable, 'deployment/private_tls.py', '--out', str(out/'tls'), '--days', '90')
     private = json.loads((out/'secrets.json').read_text())['items']+json.loads((out/'tls/tls-manifest.json').read_text())['items']
     manifest['items'][2:2] = private
     (out/'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
