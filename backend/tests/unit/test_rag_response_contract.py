@@ -79,8 +79,18 @@ def test_bounded_multisource_multibyte_request_fits_existing_pre_sdk_byte_guard(
     ctx=context('Which device rules apply?','en',rows,prompt_version=CANDIDATE_PROMPT_VERSION)
     sdk=Mock();sdk.converse.return_value=response(dict(kind='clarification',citations=[]))
     NovaChat(sdk,Mock()).chat([Message('user',ctx.prompt,response_contract=ResponseContract.EVIDENCE_SELECTION)])
-    assert len(ctx.prompt.encode())<=1300 and 1<=len(ctx.hits)<5
-    assert len(json.dumps(sdk.converse.call_args.kwargs,ensure_ascii=False).encode())<=3072
+    assert len(ctx.prompt.encode())<=1800 and 1<=len(ctx.hits)<=5
+    assert len(json.dumps(sdk.converse.call_args.kwargs,ensure_ascii=False).encode())<=4096
+
+def test_authorized_history_is_sent_as_real_conversation_roles():
+    text='Laptop budget is SGD800.';h=hit(text)
+    ctx=context('Any more details?','en',[h],prompt_version=CANDIDATE_PROMPT_VERSION,history=[dict(role='user',text='Laptop budget?',sources=[]),dict(role='assistant',text='The budget is SGD800.',sources=[h['version_id']])])
+    sdk=Mock();sdk.converse.return_value=response(dict(kind='answer',answer='The budget is SGD800. [S1]',citations=[dict(id='S1',quote=text)]))
+    result=NovaChat(sdk,Mock()).chat([Message('user',ctx.prompt,response_contract=ResponseContract.EVIDENCE_SELECTION)])
+    request=sdk.converse.call_args.kwargs
+    assert [m['role'] for m in request['messages']]==['user','assistant','user']
+    assert request['messages'][1]['content'][0]['text']=='The budget is SGD800.'
+    assert parse_proposal(result.text,ctx)['answer']=='The budget is SGD800. [S1]'
 
 
 @pytest.mark.parametrize('kind,citations,expected',[

@@ -102,7 +102,7 @@ class RagTurn:
             logger.warning('RAG embedding failed: code=%s operation=%s provider=%s',error.code,error.operation,error.provider_code)
             self.ctx=Context('',(),sha('empty'));self.buffer=dict(kind='service_unavailable',text=INTRO[self.language]['service_unavailable'],citations=[]);return
         found=await self.repository.call('search',dict(query=self.question,vector=list(checked[0]),mode=self.mode))
-        self.ctx=context(prompt_question,self.language,found['items'],prompt_version=self.prompt_version,previous_question=previous)
+        self.ctx=context(prompt_question,self.language,found['items'],prompt_version=self.prompt_version,previous_question=previous,history=row.get('history',[]))
         await self.repository.call('recheck',dict(items=bindings(self.ctx.hits)))
         self.saver.binding['sources']=[asdict(v) for v in sources(self.ctx.hits)]
         if not self.ctx.hits:self.buffer=render(dict(kind='insufficient_evidence',citations=[]),self.ctx,self.language)

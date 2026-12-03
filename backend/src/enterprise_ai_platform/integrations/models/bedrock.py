@@ -48,6 +48,7 @@ class BedrockModels:
     def __init__(self,client,before_call):
         self.client,self.before_call=client,before_call
         self.last_usage=None
+        self.max_chat_request_bytes=MAX_CHAT_REQUEST_BYTES
 
     def chat_request(self,messages,tools):
         request=dict(modelId=CHAT_MODEL,messages=messages,system=[{'text':SYSTEM}],inferenceConfig={'maxTokens':MAX_OUTPUT_TOKENS},additionalModelRequestFields={'thinking':{'type':'disabled'}})
@@ -77,7 +78,7 @@ class BedrockModels:
         # exact tokenizer or a guaranteed pre-call token ceiling. Actual usage
         # is checked after the response and kept even on later schema failure.
         serialized=json.dumps(request,ensure_ascii=False,allow_nan=False).encode('utf-8')
-        if len(serialized)>MAX_CHAT_REQUEST_BYTES:raise ModelFailure('invalid_input')
+        if len(serialized)>self.max_chat_request_bytes:raise ModelFailure('invalid_input')
         self.before_call('chat',MAX_INPUT_TOKENS)
         response=sdk_call(self.client.converse,**request)
         usage=response.get('usage',{})

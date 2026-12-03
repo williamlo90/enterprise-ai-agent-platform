@@ -21,6 +21,33 @@ def test_context_keeps_current_question_distinct_from_previous_topic():
     assert data['question']=='Kalau ayat 3?' and data['previous_question']=='Policy pasal 1 ayat 2 apa?'
     assert data['previous_question'] not in data['sources'][0]['text']
 
+def test_conversational_answer_keeps_verified_citation_and_natural_text():
+    ctx=context('Berapa batasnya?','id',[hit('Batas reimbursement adalah SGD 500.')])
+    value=dict(kind='answer',answer='Batas penggantiannya SGD 500. [S1]',citations=[dict(id='S1',quote='Batas reimbursement adalah SGD 500.')])
+    parsed=parse_proposal(packed(value),ctx)
+    assert render(parsed,ctx,'id')['text']==value['answer']
+    value['answer']='Batasnya SGD 900. [S1]'
+    with pytest.raises(RagFailure):parse_proposal(packed(value),ctx)
+    value['answer']='Batasnya SGD 500. [S5]'
+    with pytest.raises(RagFailure):parse_proposal(packed(value),ctx)
+
+def test_history_assistant_content_requires_fresh_authorized_source():
+    import json
+    from enterprise_ai_platform.modules.rag.domain import CANDIDATE_PROMPT_VERSION
+    h=hit('Receipts are required.')
+    history=[dict(role='user',text='What is required?',sources=[]),dict(role='assistant',text='Receipts are required.',sources=[h['version_id']])]
+    assert json.loads(context('More?','en',[h],prompt_version=CANDIDATE_PROMPT_VERSION,history=history).prompt)['history']==[dict(role='user',text='What is required?'),dict(role='assistant',text='Receipts are required.')]
+    ctx=context('More?','en',[hit('Other policy.')],prompt_version=CANDIDATE_PROMPT_VERSION,history=history)
+    assert 'Receipts are required.' not in ctx.prompt
+
+def test_natural_numbered_answer_restores_intervening_source_sentence():
+    policy='Receipts are required. The limit is SGD 500. Approval is required.'
+    ctx=context('More details?','en',[hit(policy)])
+    value=dict(kind='answer',answer='1. Receipts are required.\n2. Approval is required.',citations=[dict(id='S1',quote='Receipts are required. Approval is required.')])
+    parsed=parse_proposal(packed(value),ctx)
+    assert parsed['citations'][0]['quote']==policy
+    assert render(parsed,ctx,'en')['text'].endswith('[S1]')
+
 def test_broad_answer_preserves_and_displays_multiple_verified_rules():
     policy='Receipts are required. Claims must be submitted within 7 days. Approval is required.'
     ctx=context('Any other information?','en',[hit(policy)])
@@ -40,6 +67,8 @@ def test_broad_answer_preserves_and_displays_multiple_verified_rules():
 def test_multi_sentence_quote_cannot_skip_reorder_or_change_source(quote):
     ctx=context('Any other information?','en',[hit('Receipts are required. Claims must be submitted within 7 days. Approval is required.')])
     with pytest.raises(RagFailure):parse_proposal(proposal(quote=quote),ctx)
+
+
 
 def hit(text='Travel claims must be submitted within 7 calendar days after returning.',**values):
     return dict(version_id=str(uuid4()),version_no=1,index_generation=1,access_revision=1,chunk_no=0,page=1,start=0,text=text,text_digest=sha(text),**values)
