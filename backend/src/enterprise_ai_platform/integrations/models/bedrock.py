@@ -108,7 +108,7 @@ class BedrockModels:
         if any(not isinstance(t,str) or not t.strip() or len(t)>2048 or len(t.encode('utf-8'))>8192 for t in texts):raise ModelFailure('invalid_input')
         # Cohere normalizes line breaks in its echoed texts. Send that same
         # representation while retaining the original chunks for citations.
-        texts=[text.replace('\r\n',' ').replace('\r',' ').replace('\n',' ') for text in texts]
+        texts=[text.replace('\r\n',' ').replace('\r',' ').replace('\n',' ').strip() for text in texts]
         body=json.dumps(dict(texts=texts,input_type=input_type,truncate='NONE',embedding_types=['float']),ensure_ascii=False,allow_nan=False).encode('utf-8')
         self.before_call('embedding',len(texts)*512)
         response=sdk_call(self.client.invoke_model,modelId=EMBED_MODEL,body=body,contentType='application/json',accept='application/json')
